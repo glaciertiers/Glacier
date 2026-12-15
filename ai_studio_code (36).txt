@@ -1,0 +1,1212 @@
+# ==============================================================================
+# MODERN SMP DUELS SKRIPT (Spear | Sword | Crystal | Mace)
+# Requirements: Skript 2.12+, FastAsyncWorldEdit (FAWE), skript-worldedit
+# ==============================================================================
+
+options:
+    prefix: &8[&b&lDuels&8] &r
+    gui-title: &8&lDuel Queue &8- &7Select Mode
+    countdown: 3
+    arena-clear-radius: 65
+    chat-badge: true
+
+    # Overall Kill thresholds for Overall Tier (MCTiers progression)
+    kills-lt5: 5
+    kills-ht5: 10
+    kills-lt4: 20
+    kills-ht4: 35
+    kills-lt3: 50
+    kills-ht3: 75
+    kills-lt2: 100
+    kills-ht2: 150
+    kills-lt1: 225
+    kills-ht1: 300
+
+    # Per-Mode Kill thresholds (Spear | Sword | Crystal | Mace)
+    mode-lt5: 3
+    mode-ht5: 7
+    mode-lt4: 15
+    mode-ht4: 25
+    mode-lt3: 40
+    mode-ht3: 60
+    mode-lt2: 85
+    mode-ht2: 115
+    mode-lt1: 150
+    mode-ht1: 200
+
+# ------------------------------------------------------------------------------
+# STARTUP & SAFETY CLEANUP
+# ------------------------------------------------------------------------------
+on load:
+    delete {duel::queue::*}
+    delete {duel::playerQueue::*}
+    delete {duel::inDuel::*}
+    delete {duel::opponent::*}
+    delete {duel::matchMode::*}
+    delete {duel::matchArena::*}
+    delete {duel::arenaBusy::*}
+    delete {duel::frozen::*}
+    delete {duel::ending::*}
+    send "{@prefix}&aLoaded Modern SMP Duels! All queues & active match locks reset." to console
+
+# ------------------------------------------------------------------------------
+# HELPER FUNCTIONS (Modes, Overall & Mode Tiers, Points, Sync Logging, SMP)
+# ------------------------------------------------------------------------------
+function isValidMode(mode: text) :: boolean:
+    if {_mode} is "spear" or "sword" or "crystal" or "mace":
+        return true
+    return false
+
+function getModeDisplay(mode: text) :: text:
+    if {_mode} is "spear":
+        return "&bSpear"
+    if {_mode} is "sword":
+        return "&fSword"
+    if {_mode} is "crystal":
+        return "&dCrystal"
+    if {_mode} is "mace":
+        return "&6Mace"
+    return "&7Unknown"
+
+function getOverallTierRaw(kills: number) :: text:
+    if {_kills} >= {@kills-ht1}:
+        return "HT1"
+    if {_kills} >= {@kills-lt1}:
+        return "LT1"
+    if {_kills} >= {@kills-ht2}:
+        return "HT2"
+    if {_kills} >= {@kills-lt2}:
+        return "LT2"
+    if {_kills} >= {@kills-ht3}:
+        return "HT3"
+    if {_kills} >= {@kills-lt3}:
+        return "LT3"
+    if {_kills} >= {@kills-ht4}:
+        return "HT4"
+    if {_kills} >= {@kills-lt4}:
+        return "LT4"
+    if {_kills} >= {@kills-ht5}:
+        return "HT5"
+    if {_kills} >= {@kills-lt5}:
+        return "LT5"
+    return "Unranked"
+
+function getModeTierRaw(kills: number) :: text:
+    if {_kills} >= {@mode-ht1}:
+        return "HT1"
+    if {_kills} >= {@mode-lt1}:
+        return "LT1"
+    if {_kills} >= {@mode-ht2}:
+        return "HT2"
+    if {_kills} >= {@mode-lt2}:
+        return "LT2"
+    if {_kills} >= {@mode-ht3}:
+        return "HT3"
+    if {_kills} >= {@mode-lt3}:
+        return "LT3"
+    if {_kills} >= {@mode-ht4}:
+        return "HT4"
+    if {_kills} >= {@mode-lt4}:
+        return "LT4"
+    if {_kills} >= {@mode-ht5}:
+        return "HT5"
+    if {_kills} >= {@mode-lt5}:
+        return "LT5"
+    return "Unranked"
+
+function formatTier(raw: text) :: text:
+    if {_raw} is "HT1":
+        return "&c&lHT1"
+    if {_raw} is "LT1":
+        return "&4&lLT1"
+    if {_raw} is "HT2":
+        return "&6&lHT2"
+    if {_raw} is "LT2":
+        return "&e&lLT2"
+    if {_raw} is "HT3":
+        return "&d&lHT3"
+    if {_raw} is "LT3":
+        return "&5&lLT3"
+    if {_raw} is "HT4":
+        return "&b&lHT4"
+    if {_raw} is "LT4":
+        return "&3&lLT4"
+    if {_raw} is "HT5":
+        return "&a&lHT5"
+    if {_raw} is "LT5":
+        return "&2&lLT5"
+    return "&7Unranked"
+
+function getBadgeRaw(kills: number) :: text:
+    return getOverallTierRaw({_kills})
+
+function getBadgeFormatted(kills: number) :: text:
+    return formatTier(getOverallTierRaw({_kills}))
+
+function getOverallTierFormatted(kills: number) :: text:
+    return formatTier(getOverallTierRaw({_kills}))
+
+function getModeTierFormatted(kills: number) :: text:
+    return formatTier(getModeTierRaw({_kills}))
+
+function getTierPoints(raw: text) :: number:
+    if {_raw} is "HT1":
+        return 60
+    if {_raw} is "LT1":
+        return 45
+    if {_raw} is "HT2":
+        return 30
+    if {_raw} is "LT2":
+        return 20
+    if {_raw} is "HT3":
+        return 10
+    if {_raw} is "LT3":
+        return 6
+    if {_raw} is "HT4":
+        return 4
+    if {_raw} is "LT4":
+        return 3
+    if {_raw} is "HT5":
+        return 2
+    if {_raw} is "LT5":
+        return 1
+    return 0
+
+function getPlayerPoints(u: text) :: number:
+    set {_p1} to getTierPoints(getModeTierRaw({duel::killsMode::%{_u}%::spear} ? 0))
+    set {_p2} to getTierPoints(getModeTierRaw({duel::killsMode::%{_u}%::sword} ? 0))
+    set {_p3} to getTierPoints(getModeTierRaw({duel::killsMode::%{_u}%::crystal} ? 0))
+    set {_p4} to getTierPoints(getModeTierRaw({duel::killsMode::%{_u}%::mace} ? 0))
+    set {_total} to {_p1} + {_p2} + {_p3} + {_p4}
+    return {_total}
+
+function logPlayerTierSync(u: text):
+    set {_name} to {duel::playerName::%{_u}%}
+    if {_name} is not set:
+        stop
+    set {_k} to {duel::kills::%{_u}%} ? 0
+    set {_d} to {duel::deaths::%{_u}%} ? 0
+    set {_ws} to {duel::winstreak::%{_u}%} ? 0
+    set {_bws} to {duel::bestWinstreak::%{_u}%} ? {_ws}
+    set {_ks} to {duel::killsMode::%{_u}%::spear} ? 0
+    set {_ksw} to {duel::killsMode::%{_u}%::sword} ? 0
+    set {_kc} to {duel::killsMode::%{_u}%::crystal} ? 0
+    set {_km} to {duel::killsMode::%{_u}%::mace} ? 0
+
+    set {_overall} to getOverallTierRaw({_k})
+    set {_tSpear} to getModeTierRaw({_ks})
+    set {_tSword} to getModeTierRaw({_ksw})
+    set {_tCrystal} to getModeTierRaw({_kc})
+    set {_tMace} to getModeTierRaw({_km})
+    set {_pts} to getTierPoints({_tSpear}) + getTierPoints({_tSword}) + getTierPoints({_tCrystal}) + getTierPoints({_tMace})
+
+    log "TIER_SYNC|%{_u}%|%{_name}%|%{_k}%|%{_d}%|%{_ws}%|%{_bws}%|%{_ks}%|%{_ksw}%|%{_kc}%|%{_km}%|%{_overall}%|%{_pts}%|%{_tSpear}%|%{_tSword}%|%{_tCrystal}%|%{_tMace}%" to file "tiers-sync.log"
+
+function savePlayerSMP(p: player):
+    set {_u} to {_p}'s uuid
+    set {duel::playerName::%{_u}%} to {_p}'s name
+    set {duel::savedLoc::%{_u}%} to location of {_p}
+    set {duel::savedHealth::%{_u}%} to health of {_p}
+    set {duel::savedFood::%{_u}%} to food level of {_p}
+    set {duel::savedSat::%{_u}%} to saturation of {_p}
+    set {duel::savedLevel::%{_u}%} to level of {_p}
+    set {duel::savedXp::%{_u}%} to xp of {_p}
+    set {duel::savedGM::%{_u}%} to gamemode of {_p}
+
+    loop 36 times:
+        set {_slot} to loop-number - 1
+        set {duel::savedInv::%{_u}%::%{_slot}%} to slot {_slot} of {_p}'s inventory
+
+    set {duel::savedArmor::%{_u}%::helmet} to {_p}'s helmet
+    set {duel::savedArmor::%{_u}%::chestplate} to {_p}'s chestplate
+    set {duel::savedArmor::%{_u}%::leggings} to {_p}'s leggings
+    set {duel::savedArmor::%{_u}%::boots} to {_p}'s boots
+    set {duel::savedOffhand::%{_u}%} to {_p}'s offhand tool
+
+function restorePlayerSMP(p: player):
+    set {_u} to {_p}'s uuid
+
+    # Immediately restore access to duel-blocked commands (/shop, /rtp, /tpa, /home, /sethome, /spawn)
+    delete {duel::inDuel::%{_u}%}
+    delete {duel::frozen::%{_u}%}
+    delete {duel::ending::%{_u}%}
+
+    if {duel::savedLoc::%{_u}%} is not set:
+        stop
+
+    clear {_p}'s inventory
+    clear active potion effects of {_p}
+    extinguish {_p}
+
+    loop 36 times:
+        set {_slot} to loop-number - 1
+        if {duel::savedInv::%{_u}%::%{_slot}%} is set:
+            set slot {_slot} of {_p}'s inventory to {duel::savedInv::%{_u}%::%{_slot}%}
+
+    set {_p}'s helmet to {duel::savedArmor::%{_u}%::helmet}
+    set {_p}'s chestplate to {duel::savedArmor::%{_u}%::chestplate}
+    set {_p}'s leggings to {duel::savedArmor::%{_u}%::leggings}
+    set {_p}'s boots to {duel::savedArmor::%{_u}%::boots}
+    set {_p}'s offhand tool to {duel::savedOffhand::%{_u}%}
+
+    if {duel::savedGM::%{_u}%} is set:
+        set gamemode of {_p} to {duel::savedGM::%{_u}%}
+    set health of {_p} to max health of {_p}
+    if {duel::savedHealth::%{_u}%} is set:
+        if {duel::savedHealth::%{_u}%} > 0:
+            set health of {_p} to {duel::savedHealth::%{_u}%}
+    if {duel::savedFood::%{_u}%} is set:
+        set food level of {_p} to {duel::savedFood::%{_u}%}
+    if {duel::savedSat::%{_u}%} is set:
+        set saturation of {_p} to {duel::savedSat::%{_u}%}
+    if {duel::savedLevel::%{_u}%} is set:
+        set level of {_p} to {duel::savedLevel::%{_u}%}
+
+    teleport {_p} to {duel::savedLoc::%{_u}%}
+
+    delete {duel::savedLoc::%{_u}%}
+    delete {duel::savedInv::%{_u}%::*}
+    delete {duel::savedArmor::%{_u}%::*}
+    delete {duel::savedOffhand::%{_u}%}
+    delete {duel::savedHealth::%{_u}%}
+    delete {duel::savedFood::%{_u}%}
+    delete {duel::savedSat::%{_u}%}
+    delete {duel::savedLevel::%{_u}%}
+    delete {duel::savedXp::%{_u}%}
+    delete {duel::savedGM::%{_u}%}
+    delete {duel::restoreOnJoin::%{_u}%}
+    delete {duel::restoreOnRespawn::%{_u}%}
+
+# ------------------------------------------------------------------------------
+# MODERN PVP KITS (Default MCTiers-style + Custom /setkit Override)
+# ------------------------------------------------------------------------------
+function giveDuelKit(p: player, mode: text):
+    clear {_p}'s inventory
+    clear active potion effects of {_p}
+    extinguish {_p}
+    set gamemode of {_p} to survival
+    set health of {_p} to max health of {_p}
+    set food level of {_p} to 10
+    set saturation of {_p} to 20
+
+    # Use admin-saved custom kit if configured via /setkit <mode>
+    if {duel::customKit::%{_mode}%::has} is true:
+        loop 36 times:
+            set {_slot} to loop-number - 1
+            if {duel::customKit::%{_mode}%::inv::%{_slot}%} is set:
+                set slot {_slot} of {_p}'s inventory to {duel::customKit::%{_mode}%::inv::%{_slot}%}
+        set {_p}'s helmet to {duel::customKit::%{_mode}%::helmet}
+        set {_p}'s chestplate to {duel::customKit::%{_mode}%::chestplate}
+        set {_p}'s leggings to {duel::customKit::%{_mode}%::leggings}
+        set {_p}'s boots to {duel::customKit::%{_mode}%::boots}
+        set {_p}'s offhand tool to {duel::customKit::%{_mode}%::offhand}
+        stop
+
+    # Common Splash Potions (Speed II & Strength II)
+    set {_speed} to splash potion
+    add a potion effect of swiftness 2 for 90 seconds to the potion effects of {_speed}
+    set name of {_speed} to "&bSplash Potion of Swiftness II"
+
+    set {_strength} to splash potion
+    add a potion effect of strength 2 for 90 seconds to the potion effects of {_strength}
+    set name of {_strength} to "&cSplash Potion of Strength II"
+
+    # --- SWORD KIT ---
+    if {_mode} is "sword":
+        set {_h} to diamond helmet
+        enchant {_h} with protection 4
+        enchant {_h} with unbreaking 3
+        set {_c} to diamond chestplate
+        enchant {_c} with protection 4
+        enchant {_c} with unbreaking 3
+        set {_l} to diamond leggings
+        enchant {_l} with protection 4
+        enchant {_l} with unbreaking 3
+        set {_b} to diamond boots
+        enchant {_b} with protection 4
+        enchant {_b} with unbreaking 3
+
+        set {_sw} to diamond sword
+        enchant {_sw} with sharpness 5
+        enchant {_sw} with sweeping edge 3
+        enchant {_sw} with unbreaking 3
+
+        set {_p}'s helmet to {_h}
+        set {_p}'s chestplate to {_c}
+        set {_p}'s leggings to {_l}
+        set {_p}'s boots to {_b}
+        set slot 0 of {_p}'s inventory to {_sw}
+        set slot 1 of {_p}'s inventory to 64 of cooked beef
+        stop
+
+    # --- SPEAR KIT (1.21.11+ Mounts of Mayhem Meta) ---
+    if {_mode} is "spear":
+        set {_h} to netherite helmet
+        enchant {_h} with protection 4
+        enchant {_h} with unbreaking 3
+        set {_c} to netherite chestplate
+        enchant {_c} with protection 4
+        enchant {_c} with unbreaking 3
+        set {_l} to netherite leggings
+        enchant {_l} with protection 4
+        enchant {_l} with unbreaking 3
+        set {_b} to netherite boots
+        enchant {_b} with protection 4
+        enchant {_b} with feather falling 4
+        enchant {_b} with unbreaking 3
+
+        set {_sp} to netherite spear
+        enchant {_sp} with lunge 3
+        enchant {_sp} with sharpness 5
+        enchant {_sp} with unbreaking 3
+        set name of {_sp} to "&b&lLunge Spear"
+
+        set {_sw} to netherite sword
+        enchant {_sw} with sharpness 5
+        enchant {_sw} with unbreaking 3
+
+        set {_p}'s helmet to {_h}
+        set {_p}'s chestplate to {_c}
+        set {_p}'s leggings to {_l}
+        set {_p}'s boots to {_b}
+        set {_p}'s offhand tool to totem of undying
+
+        set slot 0 of {_p}'s inventory to {_sp}
+        set slot 1 of {_p}'s inventory to {_sw}
+        set slot 2 of {_p}'s inventory to 16 of ender pearl
+        set slot 3 of {_p}'s inventory to 32 of wind charge
+        set slot 4 of {_p}'s inventory to 64 of golden apple
+        set slot 5 of {_p}'s inventory to 64 of cooked beef
+        set slot 6 of {_p}'s inventory to {_speed}
+        set slot 7 of {_p}'s inventory to {_strength}
+        set slot 8 of {_p}'s inventory to totem of undying
+        set slot 9 of {_p}'s inventory to totem of undying
+        set slot 10 of {_p}'s inventory to {_speed}
+        set slot 11 of {_p}'s inventory to {_strength}
+        stop
+
+    # --- CRYSTAL KIT (CPvP Meta) ---
+    if {_mode} is "crystal":
+        set {_h} to netherite helmet
+        enchant {_h} with protection 4
+        enchant {_h} with unbreaking 3
+        enchant {_h} with mending 1
+        set {_c} to netherite chestplate
+        enchant {_c} with protection 4
+        enchant {_c} with unbreaking 3
+        enchant {_c} with mending 1
+        set {_l} to netherite leggings
+        enchant {_l} with blast protection 4
+        enchant {_l} with unbreaking 3
+        enchant {_l} with mending 1
+        set {_b} to netherite boots
+        enchant {_b} with protection 4
+        enchant {_b} with feather falling 4
+        enchant {_b} with depth strider 3
+        enchant {_b} with unbreaking 3
+        enchant {_b} with mending 1
+
+        set {_sw} to netherite sword
+        enchant {_sw} with sharpness 5
+        enchant {_sw} with knockback 1
+        enchant {_sw} with fire aspect 2
+        enchant {_sw} with unbreaking 3
+
+        set {_pk} to netherite pickaxe
+        enchant {_pk} with efficiency 5
+        enchant {_pk} with silk touch 1
+        enchant {_pk} with unbreaking 3
+
+        set {_p}'s helmet to {_h}
+        set {_p}'s chestplate to {_c}
+        set {_p}'s leggings to {_l}
+        set {_p}'s boots to {_b}
+        set {_p}'s offhand tool to totem of undying
+
+        set slot 0 of {_p}'s inventory to {_sw}
+        set slot 1 of {_p}'s inventory to 16 of ender pearl
+        set slot 2 of {_p}'s inventory to 64 of golden apple
+        set slot 3 of {_p}'s inventory to 64 of end crystal
+        set slot 4 of {_p}'s inventory to 64 of obsidian
+        set slot 5 of {_p}'s inventory to 64 of respawn anchor
+        set slot 6 of {_p}'s inventory to 64 of glowstone
+        set slot 7 of {_p}'s inventory to {_pk}
+        set slot 8 of {_p}'s inventory to totem of undying
+
+        set slot 9 of {_p}'s inventory to 64 of experience bottle
+        set slot 10 of {_p}'s inventory to 64 of experience bottle
+        set slot 11 of {_p}'s inventory to 64 of end crystal
+        set slot 12 of {_p}'s inventory to 64 of obsidian
+        set slot 13 of {_p}'s inventory to {_speed}
+        set slot 14 of {_p}'s inventory to {_strength}
+        set slot 15 of {_p}'s inventory to {_speed}
+        set slot 16 of {_p}'s inventory to {_strength}
+        loop 6 times:
+            set {_tSlot} to 16 + loop-number
+            set slot {_tSlot} of {_p}'s inventory to totem of undying
+        stop
+
+    # --- MACE KIT (MCTiers Mace Meta) ---
+    if {_mode} is "mace":
+        set {_h} to netherite helmet
+        enchant {_h} with protection 4
+        enchant {_h} with unbreaking 3
+        set {_c} to netherite chestplate
+        enchant {_c} with protection 4
+        enchant {_c} with unbreaking 3
+        set {_l} to netherite leggings
+        enchant {_l} with protection 4
+        enchant {_l} with unbreaking 3
+        set {_b} to netherite boots
+        enchant {_b} with protection 4
+        enchant {_b} with feather falling 4
+        enchant {_b} with unbreaking 3
+
+        set {_m1} to mace
+        enchant {_m1} with density 5
+        enchant {_m1} with wind burst 1
+        enchant {_m1} with unbreaking 3
+        set name of {_m1} to "&6&lWind Mace"
+
+        set {_m2} to mace
+        enchant {_m2} with breach 4
+        enchant {_m2} with unbreaking 3
+        set name of {_m2} to "&5&lBreach Mace"
+
+        set {_sw} to netherite sword
+        enchant {_sw} with sharpness 3
+        enchant {_sw} with unbreaking 3
+
+        set {_ax} to netherite axe
+        enchant {_ax} with sharpness 5
+        enchant {_ax} with unbreaking 3
+
+        set {_sh} to shield
+        enchant {_sh} with unbreaking 3
+
+        set {_el} to elytra
+        enchant {_el} with unbreaking 3
+
+        set {_p}'s helmet to {_h}
+        set {_p}'s chestplate to {_c}
+        set {_p}'s leggings to {_l}
+        set {_p}'s boots to {_b}
+        set {_p}'s offhand tool to totem of undying
+
+        set slot 0 of {_p}'s inventory to {_sw}
+        set slot 1 of {_p}'s inventory to {_ax}
+        set slot 2 of {_p}'s inventory to {_m1}
+        set slot 3 of {_p}'s inventory to {_m2}
+        set slot 4 of {_p}'s inventory to 64 of wind charge
+        set slot 5 of {_p}'s inventory to 16 of ender pearl
+        set slot 6 of {_p}'s inventory to 64 of golden apple
+        set slot 7 of {_p}'s inventory to {_el}
+        set slot 8 of {_p}'s inventory to {_sh}
+        set slot 9 of {_p}'s inventory to totem of undying
+        set slot 10 of {_p}'s inventory to 64 of wind charge
+        set slot 11 of {_p}'s inventory to 16 of ender pearl
+        set slot 12 of {_p}'s inventory to {_speed}
+        set slot 13 of {_p}'s inventory to {_strength}
+        set slot 14 of {_p}'s inventory to {_speed}
+        set slot 15 of {_p}'s inventory to {_strength}
+        stop
+
+# ------------------------------------------------------------------------------
+# QUEUE GUI & QUEUE LOGIC
+# ------------------------------------------------------------------------------
+function leaveQueue(p: player, silent: boolean = false):
+    set {_u} to {_p}'s uuid
+    if {duel::playerQueue::%{_u}%} is set:
+        set {_oldMode} to {duel::playerQueue::%{_u}%}
+        remove {_u} from {duel::queue::%{_oldMode}%::*}
+        delete {duel::playerQueue::%{_u}%}
+        if {_silent} is false:
+            send "{@prefix}&cYou left the %getModeDisplay({_oldMode})% &cqueue." to {_p}
+
+function openQueueGUI(p: player):
+    set {_u} to {_p}'s uuid
+    set {_gui} to chest inventory with 3 rows named "{@gui-title}"
+
+    set {_glass} to black stained glass pane named " "
+    loop 27 times:
+        set slot (loop-number - 1) of {_gui} to {_glass}
+
+    # Player Profile / Overall Tier & Points
+    set {_kills} to {duel::kills::%{_u}%} ? 0
+    set {_deaths} to {duel::deaths::%{_u}%} ? 0
+    set {_ws} to {duel::winstreak::%{_u}%} ? 0
+    set {_overallBadge} to getOverallTierFormatted({_kills})
+    set {_pts} to getPlayerPoints({_u})
+    set {_statItem} to nether star named "&e&lYour Duel Profile" with lore "&7Overall Tier: %{_overallBadge}%", "&7Tier Points: &b%{_pts}% pts", "&7Total Kills: &a%{_kills}% &8| &7Deaths: &c%{_deaths}%", "&7Winstreak: &6%{_ws}%", "" and "&8Win duels to rank up mode & overall tiers!"
+    set slot 4 of {_gui} to {_statItem}
+
+    # Mode Queue Counts & Per-Mode Tiers
+    set {_qSpear} to size of {duel::queue::spear::*}
+    set {_qSword} to size of {duel::queue::sword::*}
+    set {_qCrystal} to size of {duel::queue::crystal::*}
+    set {_qMace} to size of {duel::queue::mace::*}
+
+    set {_aSpear} to size of {duel::arenaIds::spear::*}
+    set {_aSword} to size of {duel::arenaIds::sword::*}
+    set {_aCrystal} to size of {duel::arenaIds::crystal::*}
+    set {_aMace} to size of {duel::arenaIds::mace::*}
+
+    set {_kSpear} to {duel::killsMode::%{_u}%::spear} ? 0
+    set {_kSword} to {duel::killsMode::%{_u}%::sword} ? 0
+    set {_kCrystal} to {duel::killsMode::%{_u}%::crystal} ? 0
+    set {_kMace} to {duel::killsMode::%{_u}%::mace} ? 0
+
+    set {_tSpear} to getModeTierFormatted({_kSpear})
+    set {_tSword} to getModeTierFormatted({_kSword})
+    set {_tCrystal} to getModeTierFormatted({_kCrystal})
+    set {_tMace} to getModeTierFormatted({_kMace})
+
+    set {_spearItem} to netherite spear named "&b&lSpear PvP" with lore "&7Modern Lunge Spear & Wind Charges", "", "&7Your Spear Tier: %{_tSpear}% &8(&f%{_kSpear}% kills&8)", "&7In Queue: &e%{_qSpear}%/2", "&7Arenas Configured: &a%{_aSpear}%", "" and "&eClick to join/leave queue!"
+    set {_swordItem} to diamond sword named "&f&lSword PvP" with lore "&7Pure Prot IV Diamond Sword Skill", "", "&7Your Sword Tier: %{_tSword}% &8(&f%{_kSword}% kills&8)", "&7In Queue: &e%{_qSword}%/2", "&7Arenas Configured: &a%{_aSword}%", "" and "&eClick to join/leave queue!"
+    set {_crystalItem} to end crystal named "&d&lCrystal PvP" with lore "&7End Crystals, Anchors & Totems", "", "&7Your Crystal Tier: %{_tCrystal}% &8(&f%{_kCrystal}% kills&8)", "&7In Queue: &e%{_qCrystal}%/2", "&7Arenas Configured: &a%{_aCrystal}%", "" and "&eClick to join/leave queue!"
+    set {_maceItem} to mace named "&6&lMace PvP" with lore "&7Wind Burst, Breach & Elytra Swaps", "", "&7Your Mace Tier: %{_tMace}% &8(&f%{_kMace}% kills&8)", "&7In Queue: &e%{_qMace}%/2", "&7Arenas Configured: &a%{_aMace}%", "" and "&eClick to join/leave queue!"
+
+    set slot 10 of {_gui} to {_spearItem}
+    set slot 12 of {_gui} to {_swordItem}
+    set slot 14 of {_gui} to {_crystalItem}
+    set slot 16 of {_gui} to {_maceItem}
+
+    if {duel::playerQueue::%{_u}%} is set:
+        set {_cur} to getModeDisplay({duel::playerQueue::%{_u}%})
+        set slot 22 of {_gui} to barrier named "&c&lLeave Queue" with lore "&7Currently queued for: %{_cur}%", "" and "&cClick to leave queue"
+
+    open {_gui} to {_p}
+
+function joinQueue(p: player, mode: text):
+    set {_u} to {_p}'s uuid
+    if {duel::inDuel::%{_u}%} is true:
+        send "{@prefix}&cYou are already in a duel!" to {_p}
+        stop
+
+    if size of {duel::arenaIds::%{_mode}%::*} = 0:
+        send "{@prefix}&cNo arenas are configured for %getModeDisplay({_mode})%&c yet!" to {_p}
+        stop
+
+    # Toggle off if clicking same queue
+    if {duel::playerQueue::%{_u}%} is {_mode}:
+        leaveQueue({_p}, false)
+        close {_p}'s inventory
+        stop
+
+    # Switch queue if already in another mode
+    if {duel::playerQueue::%{_u}%} is set:
+        leaveQueue({_p}, true)
+
+    add {_u} to {duel::queue::%{_mode}%::*}
+    set {duel::playerQueue::%{_u}%} to {_mode}
+    close {_p}'s inventory
+    play sound "ui.button.click" with volume 0.8 and pitch 1.2 to {_p}
+    send "{@prefix}&aJoined the %getModeDisplay({_mode})% &aqueue! &7(%size of {duel::queue::%{_mode}%::*}%/2)" to {_p}
+
+    tryMatchmake({_mode})
+
+# ------------------------------------------------------------------------------
+# MULTI-ARENA MATCHMAKING & DUEL ENGINE
+# ------------------------------------------------------------------------------
+function findFreeArena(mode: text) :: text:
+    loop {duel::arenaIds::%{_mode}%::*}:
+        set {_id} to loop-value
+        if {duel::arena::%{_mode}%::%{_id}%::spawn1} is set:
+            if {duel::arena::%{_mode}%::%{_id}%::spawn2} is set:
+                if {duel::arenaBusy::%{_mode}%::%{_id}%} is not set:
+                    return {_id}
+    return ""
+
+function tryMatchmake(mode: text):
+    # Clean any disconnected players out of queue
+    loop {duel::queue::%{_mode}%::*}:
+        set {_checkP} to loop-value parsed as offlineplayer
+        if {_checkP} is not online:
+            remove loop-value from {duel::queue::%{_mode}%::*}
+            delete {duel::playerQueue::%loop-value%}
+
+    while size of {duel::queue::%{_mode}%::*} >= 2:
+        set {_arenaId} to findFreeArena({_mode})
+        if {_arenaId} is "":
+            loop {duel::queue::%{_mode}%::*}:
+                set {_qp} to loop-value parsed as player
+                if {_qp} is online:
+                    send "{@prefix}&eAll %getModeDisplay({_mode})% &earenas are currently in use! You will match as soon as one frees up." to {_qp}
+            stop
+
+        set {_u1} to first element of {duel::queue::%{_mode}%::*}
+        remove {_u1} from {duel::queue::%{_mode}%::*}
+        delete {duel::playerQueue::%{_u1}%}
+
+        set {_u2} to first element of {duel::queue::%{_mode}%::*}
+        remove {_u2} from {duel::queue::%{_mode}%::*}
+        delete {duel::playerQueue::%{_u2}%}
+
+        set {_p1} to {_u1} parsed as player
+        set {_p2} to {_u2} parsed as player
+
+        if {_p1} is online:
+            if {_p2} is online:
+                startDuel({_p1}, {_p2}, {_mode}, {_arenaId})
+
+function startDuel(p1: player, p2: player, mode: text, id: text):
+    set {_u1} to {_p1}'s uuid
+    set {_u2} to {_p2}'s uuid
+
+    set {duel::arenaBusy::%{_mode}%::%{_id}%} to true
+
+    set {duel::inDuel::%{_u1}%} to true
+    set {duel::inDuel::%{_u2}%} to true
+    set {duel::opponent::%{_u1}%} to {_u2}
+    set {duel::opponent::%{_u2}%} to {_u1}
+    set {duel::matchMode::%{_u1}%} to {_mode}
+    set {duel::matchMode::%{_u2}%} to {_mode}
+    set {duel::matchArena::%{_u1}%} to {_id}
+    set {duel::matchArena::%{_u2}%} to {_id}
+    set {duel::frozen::%{_u1}%} to true
+    set {duel::frozen::%{_u2}%} to true
+
+    # Save exact SMP locations & inventories before modifying players
+    savePlayerSMP({_p1})
+    savePlayerSMP({_p2})
+
+    set {_s1} to {duel::arena::%{_mode}%::%{_id}%::spawn1}
+    set {_s2} to {duel::arena::%{_mode}%::%{_id}%::spawn2}
+
+    teleport {_p1} to {_s1}
+    teleport {_p2} to {_s2}
+
+    giveDuelKit({_p1}, {_mode})
+    giveDuelKit({_p2}, {_mode})
+
+    set {_ob1} to getOverallTierFormatted({duel::kills::%{_u1}%} ? 0)
+    set {_ob2} to getOverallTierFormatted({duel::kills::%{_u2}%} ? 0)
+    set {_mb1} to getModeTierFormatted({duel::killsMode::%{_u1}%::%{_mode}%} ? 0)
+    set {_mb2} to getModeTierFormatted({duel::killsMode::%{_u2}%::%{_mode}%} ? 0)
+
+    send "{@prefix}&fMatch found! &7Mode: %getModeDisplay({_mode})% &8| &7Arena: &e#%{_id}%" to {_p1}
+    send "{@prefix}&7Opponent: %{_ob2}% &f%{_p2}'s name% &8(%getModeDisplay({_mode})%&7: %{_mb2}%&8)" to {_p1}
+    send "{@prefix}&7Commands &c/shop, /rtp, /tpa, /home, /sethome, /spawn &7are disabled until the duel ends." to {_p1}
+    send "{@prefix}&fMatch found! &7Mode: %getModeDisplay({_mode})% &8| &7Arena: &e#%{_id}%" to {_p2}
+    send "{@prefix}&7Opponent: %{_ob1}% &f%{_p1}'s name% &8(%getModeDisplay({_mode})%&7: %{_mb1}%&8)" to {_p2}
+    send "{@prefix}&7Commands &c/shop, /rtp, /tpa, /home, /sethome, /spawn &7are disabled until the duel ends." to {_p2}
+
+    # Countdown (keeps TPS light without heavy on-move events)
+    set {_secs} to {@countdown}
+    loop {@countdown} times:
+        if {duel::inDuel::%{_u1}%} is not true:
+            stop
+        if {duel::inDuel::%{_u2}%} is not true:
+            stop
+
+        send title "&e&l%{_secs}%" with subtitle "&7Get ready to fight!" to {_p1} and {_p2} for 1 second
+        play sound "block.note_block.pling" with volume 1 and pitch 1 to {_p1} and {_p2}
+
+        loop 10 times:
+            wait 2 ticks
+            if {duel::inDuel::%{_u1}%} is not true:
+                stop
+            if {duel::inDuel::%{_u2}%} is not true:
+                stop
+            if distance between {_p1} and {_s1} > 0.35:
+                set {_tp1} to {_s1}
+                set yaw of {_tp1} to yaw of {_p1}
+                set pitch of {_tp1} to pitch of {_p1}
+                teleport {_p1} to {_tp1}
+            if distance between {_p2} and {_s2} > 0.35:
+                set {_tp2} to {_s2}
+                set yaw of {_tp2} to yaw of {_p2}
+                set pitch of {_tp2} to pitch of {_p2}
+                teleport {_p2} to {_tp2}
+
+        remove 1 from {_secs}
+
+    delete {duel::frozen::%{_u1}%}
+    delete {duel::frozen::%{_u2}%}
+
+    if {duel::inDuel::%{_u1}%} is true:
+        if {duel::inDuel::%{_u2}%} is true:
+            send title "&a&lFIGHT!" with subtitle "&7Good luck!" to {_p1} and {_p2} for 1 second
+            play sound "entity.ender_dragon.growl" with volume 0.6 and pitch 1.4 to {_p1} and {_p2}
+
+function endDuel(winner: player, loser: player, reason: text):
+    set {_wu} to {_winner}'s uuid
+    set {_lu} to {_loser}'s uuid
+
+    if {duel::ending::%{_wu}%} is true:
+        stop
+    if {duel::inDuel::%{_wu}%} is not true:
+        stop
+
+    set {duel::ending::%{_wu}%} to true
+    set {duel::ending::%{_lu}%} to true
+    delete {duel::frozen::%{_wu}%}
+    delete {duel::frozen::%{_lu}%}
+
+    set {_mode} to {duel::matchMode::%{_wu}%}
+    set {_id} to {duel::matchArena::%{_wu}%}
+
+    # Update Stats & Check Overall + Mode Tier Rank Ups
+    set {_oldKills} to {duel::kills::%{_wu}%} ? 0
+    set {_newKills} to {_oldKills} + 1
+    set {duel::kills::%{_wu}%} to {_newKills}
+
+    set {_oldModeKills} to {duel::killsMode::%{_wu}%::%{_mode}%} ? 0
+    set {_newModeKills} to {_oldModeKills} + 1
+    set {duel::killsMode::%{_wu}%::%{_mode}%} to {_newModeKills}
+
+    add 1 to {duel::winstreak::%{_wu}%}
+    if {duel::winstreak::%{_wu}%} > ({duel::bestWinstreak::%{_wu}%} ? 0):
+        set {duel::bestWinstreak::%{_wu}%} to {duel::winstreak::%{_wu}%}
+
+    add 1 to {duel::deaths::%{_lu}%}
+    set {duel::winstreak::%{_lu}%} to 0
+
+    set {_oldRank} to getOverallTierRaw({_oldKills})
+    set {_newRank} to getOverallTierRaw({_newKills})
+    set {_newBadge} to formatTier({_newRank})
+    set {duel::badge::%{_wu}%} to {_newBadge}
+
+    set {_oldModeRank} to getModeTierRaw({_oldModeKills})
+    set {_newModeRank} to getModeTierRaw({_newModeKills})
+    set {_newModeBadge} to formatTier({_newModeRank})
+    set {duel::modeBadge::%{_wu}%::%{_mode}%} to {_newModeBadge}
+
+    # Log updated stats (including overall tier, points, and all mode tiers) for website sync
+    logPlayerTierSync({_wu})
+    logPlayerTierSync({_lu})
+
+    set {_hp} to round((health of {_winner}) * 20) / 10
+    set {_ws} to {duel::winstreak::%{_wu}%}
+
+    # Protect winner during short victory pause
+    extinguish {_winner}
+    clear active potion effects of {_winner}
+    set health of {_winner} to max health of {_winner}
+
+    send title "&a&lVICTORY!" with subtitle "&7You defeated &f%{_loser}'s name%" to {_winner} for 2 seconds
+    play sound "entity.player.levelup" with volume 1 and pitch 1.2 to {_winner}
+
+    if {_loser} is online:
+        send title "&c&lDEFEAT!" with subtitle "&f%{_winner}'s name% &7won with &c%{_hp}% ❤" to {_loser} for 2 seconds
+
+    send "" to {_winner} and {_loser}
+    send "{@prefix}&a&lMATCH RESULT &8(&f%getModeDisplay({_mode})%&8)" to {_winner} and {_loser}
+    send " &7Winner: %{_newBadge}% &a%{_winner}'s name% &8(%getModeDisplay({_mode})%&7: %{_newModeBadge}% &8| &c%{_hp}% HP&8)" to {_winner} and {_loser}
+    send " &7Winstreak: &6%{_ws}% &8| &7Points: &b%getPlayerPoints({_wu})% &8| &7Reason: &f%{_reason}%" to {_winner} and {_loser}
+    send "" to {_winner} and {_loser}
+
+    if {_oldRank} is not {_newRank}:
+        play sound "ui.toast.challenge_complete" with volume 1 and pitch 1 to {_winner}
+        broadcast "{@prefix}&e&lOVERALL RANK UP! &f%{_winner}'s name% &7unlocked the %{_newBadge}% &7Overall Tier! &8(&a%{_newKills}% kills&8)"
+
+    if {_oldModeRank} is not {_newModeRank}:
+        play sound "ui.toast.challenge_complete" with volume 1 and pitch 1.2 to {_winner}
+        broadcast "{@prefix}&b&lMODE RANK UP! &f%{_winner}'s name% &7unlocked %{_newModeBadge}% &7in %getModeDisplay({_mode})%&7! &8(&a%{_newModeKills}% kills&8)"
+
+    wait 2 seconds
+
+    # Clear active match variables
+    delete {duel::inDuel::%{_wu}%}
+    delete {duel::inDuel::%{_lu}%}
+    delete {duel::opponent::%{_wu}%}
+    delete {duel::opponent::%{_lu}%}
+    delete {duel::matchMode::%{_wu}%}
+    delete {duel::matchMode::%{_lu}%}
+    delete {duel::matchArena::%{_wu}%}
+    delete {duel::matchArena::%{_lu}%}
+    delete {duel::ending::%{_wu}%}
+    delete {duel::ending::%{_lu}%}
+
+    # Restore winner to exact SMP state & location (and command access)
+    if {_winner} is online:
+        restorePlayerSMP({_winner})
+        send "{@prefix}&aYour SMP inventory, location, and command access have been restored." to {_winner}
+
+    # Clean arena entities & regenerate via FAWE (skript-worldedit)
+    set {_center} to {duel::arena::%{_mode}%::%{_id}%::origin}
+    if {_center} is not set:
+        set {_center} to {duel::arena::%{_mode}%::%{_id}%::spawn1}
+
+    if {_center} is set:
+        loop all entities in radius {@arena-clear-radius} around {_center}:
+            if loop-entity is not a player:
+                if loop-entity is a dropped item or an end crystal or a projectile or a primed tnt or an area effect cloud:
+                    delete loop-entity
+
+    if {duel::arena::%{_mode}%::%{_id}%::origin} is set:
+        paste schematic named "arena_%{_mode}%_%{_id}%" at {duel::arena::%{_mode}%::%{_id}%::origin}
+        wait 10 ticks
+
+    delete {duel::arenaBusy::%{_mode}%::%{_id}%}
+    tryMatchmake({_mode})
+
+# ------------------------------------------------------------------------------
+# PLAYER COMMANDS (/queue, /forfeit, /stats)
+# ------------------------------------------------------------------------------
+command /queue [<text>]:
+    aliases: /q, /duelqueue
+    trigger:
+        if arg-1 is "leave":
+            leaveQueue(player, false)
+            stop
+        if {duel::inDuel::%player's uuid%} is true:
+            send "{@prefix}&cYou cannot open the queue while inside a duel!" to player
+            stop
+        openQueueGUI(player)
+
+command /forfeit:
+    aliases: /ff
+    trigger:
+        set {_u} to player's uuid
+        if {duel::inDuel::%{_u}%} is not true:
+            send "{@prefix}&cYou are not in a duel!" to player
+            stop
+        if {duel::ending::%{_u}%} is true:
+            stop
+        set {_opp} to {duel::opponent::%{_u}%} parsed as player
+        if {_opp} is online:
+            set {duel::restoreOnRespawn::%{_u}%} to false
+            endDuel({_opp}, player, "Forfeit")
+            wait 2 seconds
+            if player is online:
+                restorePlayerSMP(player)
+                send "{@prefix}&aYour SMP inventory, location, and command access have been restored." to player
+        else:
+            set {_mode} to {duel::matchMode::%{_u}%}
+            set {_id} to {duel::matchArena::%{_u}%}
+            delete {duel::opponent::%{_u}%}
+            delete {duel::matchMode::%{_u}%}
+            delete {duel::matchArena::%{_u}%}
+            restorePlayerSMP(player)
+            if {_mode} is set:
+                if {_id} is set:
+                    delete {duel::arenaBusy::%{_mode}%::%{_id}%}
+            send "{@prefix}&aDuel ended and your SMP state & command access were restored." to player
+
+command /duelstats [<offlineplayer>]:
+    aliases: /stats, /badge
+    trigger:
+        set {_target} to arg-1 ? player
+        set {_u} to {_target}'s uuid
+        set {_k} to {duel::kills::%{_u}%} ? 0
+        set {_d} to {duel::deaths::%{_u}%} ? 0
+        set {_ws} to {duel::winstreak::%{_u}%} ? 0
+        set {_ks} to {duel::killsMode::%{_u}%::spear} ? 0
+        set {_ksw} to {duel::killsMode::%{_u}%::sword} ? 0
+        set {_kc} to {duel::killsMode::%{_u}%::crystal} ? 0
+        set {_km} to {duel::killsMode::%{_u}%::mace} ? 0
+
+        set {_overallBadge} to getOverallTierFormatted({_k})
+        set {_pts} to getPlayerPoints({_u})
+        set {_bSpear} to getModeTierFormatted({_ks})
+        set {_bSword} to getModeTierFormatted({_ksw})
+        set {_bCrystal} to getModeTierFormatted({_kc})
+        set {_bMace} to getModeTierFormatted({_km})
+
+        send "&8&m----------------------------------------" to player
+        send "{@prefix}&e&l%{_target}'s name%'s Duel Stats" to player
+        send " &7Overall Tier: %{_overallBadge}% &8| &7Points: &b%{_pts}% pts" to player
+        send " &7Total Kills: &a%{_k}% &8| &7Deaths: &c%{_d}% &8| &7Streak: &6%{_ws}%" to player
+        send " &7Mode Tiers:" to player
+        send "  &bSpear: %{_bSpear}% &8(&f%{_ks}% kills&8) &8| &fSword: %{_bSword}% &8(&f%{_ksw}% kills&8)" to player
+        send "  &dCrystal: %{_bCrystal}% &8(&f%{_kc}% kills&8) &8| &6Mace: %{_bMace}% &8(&f%{_km}% kills&8)" to player
+        send "&8&m----------------------------------------" to player
+
+# ------------------------------------------------------------------------------
+# ADMIN SETUP COMMANDS (/setarenaspawn, /delarena, /arenas, /setkit, /exporttiers)
+# ------------------------------------------------------------------------------
+command /setarenaspawn [<text>] [<text>] [<text>]:
+    permission: duels.admin
+    permission message: {@prefix}&cYou don't have permission to use this command.
+    trigger:
+        if arg-1 is not set:
+            send "{@prefix}&eUsage: &f/setarenaspawn <spear|sword|crystal|mace> <arena_id> <1|2|origin>" to player
+            send "&7Example: &f/setarenaspawn crystal 1 1 &7(Spawn 1 for Crystal Arena 1)" to player
+            send "&7Example: &f/setarenaspawn crystal 1 2 &7(Spawn 2 for Crystal Arena 1)" to player
+            send "&7Example: &f/setarenaspawn crystal 1 origin &7(FAWE regen origin for Crystal Arena 1)" to player
+            stop
+
+        set {_mode} to lowercase arg-1
+        if isValidMode({_mode}) is false:
+            send "{@prefix}&cInvalid mode! Choose: &fspear, sword, crystal, mace" to player
+            stop
+
+        set {_id} to arg-2 ? "1"
+        set {_point} to lowercase (arg-3 ? "")
+
+        if {_point} is not "1" or "2" or "origin":
+            send "{@prefix}&eUsage: &f/setarenaspawn %{_mode}% <arena_id> <1|2|origin>" to player
+            stop
+
+        if {duel::arenaIds::%{_mode}%::*} does not contain {_id}:
+            add {_id} to {duel::arenaIds::%{_mode}%::*}
+
+        if {_point} is "1":
+            set {duel::arena::%{_mode}%::%{_id}%::spawn1} to location of player
+            send "{@prefix}&aSet &fSpawn 1 &afor %getModeDisplay({_mode})% &aArena &e#%{_id}%&a!" to player
+        else if {_point} is "2":
+            set {duel::arena::%{_mode}%::%{_id}%::spawn2} to location of player
+            send "{@prefix}&aSet &fSpawn 2 &afor %getModeDisplay({_mode})% &aArena &e#%{_id}%&a!" to player
+        else if {_point} is "origin":
+            set {duel::arena::%{_mode}%::%{_id}%::origin} to location of block at player
+            send "{@prefix}&aSet &fFAWE Origin &afor %getModeDisplay({_mode})% &aArena &e#%{_id}%&a!" to player
+            send "{@prefix}&7Make sure your schematic is saved as &earena_%{_mode}%_%{_id}% &7from this exact block!" to player
+
+command /delarena [<text>] [<text>]:
+    permission: duels.admin
+    permission message: {@prefix}&cYou don't have permission to use this command.
+    trigger:
+        if arg-1 is not set:
+            send "{@prefix}&eUsage: &f/delarena <spear|sword|crystal|mace> <arena_id>" to player
+            stop
+        set {_mode} to lowercase arg-1
+        if isValidMode({_mode}) is false:
+            send "{@prefix}&cInvalid mode!" to player
+            stop
+        if arg-2 is not set:
+            send "{@prefix}&eUsage: &f/delarena %{_mode}% <arena_id>" to player
+            stop
+        remove arg-2 from {duel::arenaIds::%{_mode}%::*}
+        delete {duel::arena::%{_mode}%::%arg-2%::*}
+        delete {duel::arenaBusy::%{_mode}%::%arg-2%}
+        send "{@prefix}&cDeleted %getModeDisplay({_mode})% &cArena &e#%arg-2%&c." to player
+
+command /arenas:
+    permission: duels.admin
+    permission message: {@prefix}&cYou don't have permission to use this command.
+    trigger:
+        send "&8&m----------------------------------------" to player
+        send "{@prefix}&e&lConfigured Duel Arenas" to player
+        loop "spear", "sword", "crystal" and "mace":
+            set {_m} to loop-value
+            if size of {duel::arenaIds::%{_m}%::*} = 0:
+                send " %getModeDisplay({_m})%&8: &cNone" to player
+            else:
+                loop {duel::arenaIds::%{_m}%::*}:
+                    set {_id} to loop-value-2
+                    set {_s1} to "&a✔" if {duel::arena::%{_m}%::%{_id}%::spawn1} is set else "&c✘"
+                    set {_s2} to "&a✔" if {duel::arena::%{_m}%::%{_id}%::spawn2} is set else "&c✘"
+                    set {_or} to "&a✔" if {duel::arena::%{_m}%::%{_id}%::origin} is set else "&7(Optional)"
+                    set {_busy} to "&c[IN USE]" if {duel::arenaBusy::%{_m}%::%{_id}%} is set else "&a[FREE]"
+                    send " %getModeDisplay({_m})% &e#%{_id}% &8- &7S1:%{_s1}% &7S2:%{_s2}% &7Origin:%{_or}% %{_busy}%" to player
+        send "&8&m----------------------------------------" to player
+
+command /setkit [<text>] [<text>]:
+    permission: duels.admin
+    permission message: {@prefix}&cYou don't have permission to use this command.
+    trigger:
+        if arg-1 is not set:
+            send "{@prefix}&eUsage: &f/setkit <spear|sword|crystal|mace> [reset]" to player
+            stop
+        set {_mode} to lowercase arg-1
+        if isValidMode({_mode}) is false:
+            send "{@prefix}&cInvalid mode! Choose: &fspear, sword, crystal, mace" to player
+            stop
+        if arg-2 is "reset":
+            delete {duel::customKit::%{_mode}%::*}
+            send "{@prefix}&eReset %getModeDisplay({_mode})% &ekit back to built-in default." to player
+            stop
+        delete {duel::customKit::%{_mode}%::*}
+        set {duel::customKit::%{_mode}%::has} to true
+        loop 36 times:
+            set {_slot} to loop-number - 1
+            set {duel::customKit::%{_mode}%::inv::%{_slot}%} to slot {_slot} of player's inventory
+        set {duel::customKit::%{_mode}%::helmet} to player's helmet
+        set {duel::customKit::%{_mode}%::chestplate} to player's chestplate
+        set {duel::customKit::%{_mode}%::leggings} to player's leggings
+        set {duel::customKit::%{_mode}%::boots} to player's boots
+        set {duel::customKit::%{_mode}%::offhand} to player's offhand tool
+        send "{@prefix}&aSaved your current inventory as the custom %getModeDisplay({_mode})% &akit!" to player
+
+command /exporttiers:
+    permission: duels.admin
+    permission message: {@prefix}&cYou don't have permission to use this command.
+    trigger:
+        set {_count} to 0
+        loop {duel::playerName::*}:
+            logPlayerTierSync(loop-index)
+            add 1 to {_count}
+        send "{@prefix}&aExported &e%{_count}% &aplayers to &fplugins/Skript/logs/tiers-sync.log&a!" to player
+
+# ------------------------------------------------------------------------------
+# EVENTS (GUI Clicks, Death/Respawn, Quit/Join Protection, Countdown Locks)
+# ------------------------------------------------------------------------------
+on inventory click:
+    if name of event-inventory is "{@gui-title}":
+        cancel event
+        if clicked inventory is event-inventory:
+            if index of clicked slot is 10:
+                joinQueue(player, "spear")
+            else if index of clicked slot is 12:
+                joinQueue(player, "sword")
+            else if index of clicked slot is 14:
+                joinQueue(player, "crystal")
+            else if index of clicked slot is 16:
+                joinQueue(player, "mace")
+            else if index of clicked slot is 22:
+                if {duel::playerQueue::%player's uuid%} is set:
+                    leaveQueue(player, false)
+                    close player's inventory
+
+on damage of player:
+    if {duel::frozen::%victim's uuid%} is true:
+        cancel event
+    else if {duel::ending::%victim's uuid%} is true:
+        cancel event
+    else if attacker is a player:
+        if {duel::frozen::%attacker's uuid%} is true:
+            cancel event
+        else if {duel::ending::%attacker's uuid%} is true:
+            cancel event
+
+on place:
+    if {duel::frozen::%player's uuid%} is true:
+        cancel event
+    else if {duel::ending::%player's uuid%} is true:
+        cancel event
+
+on break:
+    if {duel::frozen::%player's uuid%} is true:
+        cancel event
+    else if {duel::ending::%player's uuid%} is true:
+        cancel event
+
+# Prevent opening Ender Chests mid-duel (stops smuggling kit items into SMP)
+on right click on ender chest:
+    if {duel::inDuel::%player's uuid%} is true:
+        cancel event
+        send "{@prefix}&cYou cannot access Ender Chests during a duel!" to player
+
+# Temporarily disable /shop, /rtp, /tpa, /home, /sethome, /spawn (and other SMP commands) while dueling
+on command:
+    if {duel::inDuel::%player's uuid%} is true:
+        set {_cmd} to lowercase command
+        if {_cmd} contains ":":
+            set {_parts::*} to {_cmd} split at ":"
+            set {_cmd} to {_parts::2}
+
+        if {_cmd} is "shop" or "rtp" or "tpa" or "home" or "sethome" or "spawn":
+            cancel event
+            send "{@prefix}&cAccess to &f/%{_cmd}% &cis temporarily disabled while dueling! It will return after your duel." to player
+            stop
+
+        if {_cmd} is not "forfeit" or "ff" or "duelstats" or "stats" or "badge":
+            if player does not have permission "duels.admin":
+                cancel event
+                send "{@prefix}&cYou cannot use commands during a duel! Use &f/forfeit &cto forfeit." to player
+
+on death of player:
+    set {_u} to victim's uuid
+    if {duel::inDuel::%{_u}%} is true:
+        clear drops
+        set death message to ""
+        if {duel::ending::%{_u}%} is not true:
+            set {duel::restoreOnRespawn::%{_u}%} to true
+            set {_opp} to {duel::opponent::%{_u}%} parsed as player
+            if {_opp} is online:
+                endDuel({_opp}, victim, "Elimination")
+        wait 1 tick
+        force victim to respawn
+
+on respawn:
+    set {_u} to player's uuid
+    if {duel::restoreOnRespawn::%{_u}%} is true:
+        if {duel::savedLoc::%{_u}%} is set:
+            set respawn location to {duel::savedLoc::%{_u}%}
+        wait 1 tick
+        restorePlayerSMP(player)
+        send "{@prefix}&aYour SMP inventory, location, and command access have been restored." to player
+
+on quit:
+    set {_u} to player's uuid
+    leaveQueue(player, true)
+    if {duel::inDuel::%{_u}%} is true:
+        set {duel::restoreOnJoin::%{_u}%} to true
+        if {duel::ending::%{_u}%} is not true:
+            set {_opp} to {duel::opponent::%{_u}%} parsed as player
+            if {_opp} is online:
+                endDuel({_opp}, player, "Opponent Disconnected")
+
+on join:
+    set {_u} to player's uuid
+    set {duel::playerName::%{_u}%} to player's name
+    logPlayerTierSync({_u})
+
+    # Restores SMP inventory & location if player logged off mid-duel or server crashed
+    if {duel::restoreOnJoin::%{_u}%} is true:
+        wait 2 ticks
+        restorePlayerSMP(player)
+        send "{@prefix}&eYou disconnected during a duel. Your SMP items, location & command access were restored!" to player
+    else if {duel::savedLoc::%{_u}%} is set:
+        if {duel::inDuel::%{_u}%} is not true:
+            wait 2 ticks
+            restorePlayerSMP(player)
+            send "{@prefix}&eYour SMP items, location & command access were safely restored." to player
+
+# Optional Chat Badge Prefix (Overall Tier)
+on chat:
+    if {@chat-badge} is true:
+        set {_k} to {duel::kills::%player's uuid%} ? 0
+        if {_k} >= {@kills-lt5}:
+            set {_b} to getOverallTierFormatted({_k})
+            set chat format to "&8[%{_b}%&8] &r%chat format%"
+
+# ------------------------------------------------------------------------------
+# PLACEHOLDERAPI INTEGRATION (For TAB Scoreboard & Tablist)
+# ------------------------------------------------------------------------------
+placeholderapi placeholder with the prefix "duels":
+    if player is not set:
+        stop
+    set {_u} to player's uuid
+    set {_k} to {duel::kills::%{_u}%} ? 0
+    set {_ks} to {duel::killsMode::%{_u}%::spear} ? 0
+    set {_ksw} to {duel::killsMode::%{_u}%::sword} ? 0
+    set {_kc} to {duel::killsMode::%{_u}%::crystal} ? 0
+    set {_km} to {duel::killsMode::%{_u}%::mace} ? 0
+
+    if the identifier is "badge":
+        set the result to getOverallTierFormatted({_k})
+    else if the identifier is "overall_tier":
+        set the result to getOverallTierFormatted({_k})
+    else if the identifier is "badge_raw":
+        set the result to getOverallTierRaw({_k})
+    else if the identifier is "overall_tier_raw":
+        set the result to getOverallTierRaw({_k})
+    else if the identifier is "badge_tag":
+        if {_k} >= {@kills-lt5}:
+            set the result to "&8[%getOverallTierFormatted({_k})%&8] "
+        else:
+            set the result to ""
+    else if the identifier is "points":
+        set the result to "%getPlayerPoints({_u})%"
+    else if the identifier is "kills":
+        set the result to "%{_k}%"
+    else if the identifier is "deaths":
+        set the result to "%{duel::deaths::%{_u}%} ? 0%"
+    else if the identifier is "winstreak":
+        set the result to "%{duel::winstreak::%{_u}%} ? 0%"
+    else if the identifier is "spear_tier":
+        set the result to getModeTierFormatted({_ks})
+    else if the identifier is "spear_tier_raw":
+        set the result to getModeTierRaw({_ks})
+    else if the identifier is "spear_kills":
+        set the result to "%{_ks}%"
+    else if the identifier is "sword_tier":
+        set the result to getModeTierFormatted({_ksw})
+    else if the identifier is "sword_tier_raw":
+        set the result to getModeTierRaw({_ksw})
+    else if the identifier is "sword_kills":
+        set the result to "%{_ksw}%"
+    else if the identifier is "crystal_tier":
+        set the result to getModeTierFormatted({_kc})
+    else if the identifier is "crystal_tier_raw":
+        set the result to getModeTierRaw({_kc})
+    else if the identifier is "crystal_kills":
+        set the result to "%{_kc}%"
+    else if the identifier is "mace_tier":
+        set the result to getModeTierFormatted({_km})
+    else if the identifier is "mace_tier_raw":
+        set the result to getModeTierRaw({_km})
+    else if the identifier is "mace_kills":
+        set the result to "%{_km}%"
