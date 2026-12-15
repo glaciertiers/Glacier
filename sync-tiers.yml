@@ -1,0 +1,106 @@
+name: Build tiers-data.json from tiers-sync.log
+
+on:
+  push:
+    paths:
+      - 'tiers-sync.log'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-tiers-data
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Convert tiers-sync.log to tiers-data.json
+        run: |
+          python3 - << 'EOF'
+          import json, os, time
+
+          OVERALL = [(300,"HT1"),(225,"LT1"),(150,"HT2"),(100,"LT2"),(75,"HT3"),(50,"LT3"),(35,"HT4"),(20,"LT4"),(10,"HT5"),(5,"LT5")]
+          MODE    = [(200,"HT1"),(150,"LT1"),(115,"HT2"),(85,"LT2"),(60,"HT3"),(40,"LT3"),(25,"HT4"),(15,"LT4"),(7,"HT5"),(3,"LT5")]
+          PTS     = {"HT1":60,"LT1":45,"HT2":30,"LT2":20,"HT3":10,"LT3":6,"HT4":4,"LT4":3,"HT5":2,"LT5":1,"Unranked":0}
+
+          def to_int(val):
+              try:
+                  return int(float(val))
+              except Exception:
+                  return 0
+
+          def calc_tier(kills, table):
+              for m, name in table:
+                  if kills >= m:
+                      return name
+              return "Unranked"
+
+          if not os.path.exists("tiers-sync.log"):
+              print("tiers-sync.log not found.")
+              exit(0)
+
+          players = {}
+          with open("tiers-sync.log", "r", encoding="utf-8", errors="ignore") as f:
+              for line in f:
+                  if "TIER_SYNC|" not in line:
+                      continue
+                  parts = line.split("TIER_SYNC|", 1)[1].strip().split("|")
+                  if len(parts) < 10:
+                      continue
+                  uuid, name = parts[0], parts[1]
+                  k, d, ws, bws = to_int(parts[2]), to_int(parts[3]), to_int(parts[4]), to_int(parts[5])
+                  ks, ksw, kc, km = to_int(parts[6]), to_int(parts[7]), to_int(parts[8]), to_int(parts[9])
+
+                  if len(parts) >= 16:
+                      overall, pts = parts[10], to_int(parts[11])
+                      mode_tiers = {"spear": parts[12], "sword": parts[13], "crystal": parts[14], "mace": parts[15]}
+                  else:
+                      overall = calc_tier(k, OVERALL)
+                      mode_tiers = {
+                          "spear": calc_tier(ks, MODE),
+                          "sword": calc_tier(ksw, MODE),
+                          "crystal": calc_tier(kc, MODE),
+                          "mace": calc_tier(km, MODE),
+                      }
+                      pts = sum(PTS.get(t, 0) for t in mode_tiers.values())
+
+                  players[uuid] = {
+                      "uuid": uuid,
+                      "name": name,
+                      "kills": k,
+                      "deaths": d,
+                      "winstreak": ws,
+                      "bestWinstreak": bws,
+                      "overallTier": overall,
+                      "points": pts,
+                      "modes": {"spear": ks, "sword": ksw, "crystal": kc, "mace": km},
+                      "modeTiers": mode_tiers,
+                  }
+
+          sorted_players = sorted(players.values(), key=lambda p: (p["points"], p["kills"]), reverse=True)
+          payload = {"server": "glaciersmp.playwithbao.com", "updatedAt": int(time.time()), "players": sorted_players}
+          with open("tiers-data.json", "w", encoding="utf-8") as out:
+              json.dump(payload, out, indent=2)
+          print(f"Built tiers-data.json with {len(sorted_players)} players.")
+          EOF
+
+      - name: Commit tiers-data.json
+        run: |
+          if [ -f tiers-data.json ]; then
+            git config user.name "GlacierSMP Bot"
+            git config user.email "bot@glaciersmp.local"
+            git add tiers-data.json
+            if ! git diff --staged --quiet; then
+              git commit -m "Update GlacierSMP tiers-data.json"
+              git pull --rebase origin "${GITHUB_REF_NAME}"
+              git push
+            fi
+          fi
