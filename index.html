@@ -1,0 +1,775 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OMEGA SMP — PvP Tiers & Rankings</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Chakra+Petch:ital,wght@0,600;0,700;1,700&display=swap" rel="stylesheet" />
+  <style>
+:root{--crim:#DC143C;--ember:#FF5500;--amber:#FF9900;--gold:#FFD700;
+--bg:#0c0507;--panel:#170a0d;--raise:#231014;--line:#4a1d22;--text:#fff1e2;--muted:#c49a8c;
+--heat:linear-gradient(100deg,var(--crim),var(--ember) 36%,var(--amber) 68%,var(--gold));
+--cut:polygon(14px 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%,0 14px);
+--chip:polygon(7px 0,100% 0,100% calc(100% - 7px),calc(100% - 7px) 100%,0 100%,0 7px);
+--display:'Chakra Petch',system-ui,sans-serif;color-scheme:dark}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Barlow',system-ui,sans-serif;color:var(--text);min-height:100vh;overflow-x:hidden;background:var(--bg)}
+.bg-glow{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 112%,#ff55004d,transparent 55%),radial-gradient(ellipse at 0 0,#dc143c38,transparent 45%),repeating-linear-gradient(115deg,transparent 0 46px,#ffffff05 46px 47px)}
+#snowCanvas{position:fixed;inset:0;pointer-events:none}
+.container{position:relative;z-index:1;max-width:1220px;margin:0 auto;padding:24px 16px 60px}
+.glass,.hero{position:relative;margin-bottom:22px;padding:24px;clip-path:var(--cut);background:linear-gradient(var(--panel),var(--panel)) padding-box,linear-gradient(140deg,var(--crim),var(--line) 30%,var(--line) 70%,var(--gold)) border-box;border:1px solid transparent}
+.hero{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:24px;padding:40px 30px 44px;background:radial-gradient(ellipse at 15% 120%,#ff550055,transparent 60%) padding-box,linear-gradient(120deg,#2a0810,var(--panel) 65%) padding-box,var(--heat) border-box;border-width:2px}
+.hero::after{content:"";position:absolute;left:0;right:0;bottom:0;height:7px;background:var(--heat)}
+.brand h1{font:700 clamp(2.6rem,8vw,5rem)/.95 var(--display);font-style:italic;background:var(--heat);-webkit-background-clip:text;background-clip:text;color:transparent;padding-right:.15em;filter:drop-shadow(0 4px 0 #4d0614) drop-shadow(0 0 22px #ff550066)}
+.brand p{margin-top:14px;color:var(--muted);max-width:52ch;line-height:1.5}
+.server-box{display:flex;flex-direction:column;gap:12px;min-width:min(300px,100%);padding:16px 18px;background:#0c0507cc;border-left:4px solid var(--ember);clip-path:var(--chip)}
+.server-ip-row,.section-header,.footer-bar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px}
+.ip-text{font:600 1rem var(--display);color:var(--gold)}
+button,.upload-btn{font:600 .9rem var(--display);cursor:pointer;border:0;clip-path:var(--chip);transition:filter .15s}
+button:hover,.upload-btn:hover{filter:brightness(1.2)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:-4px}
+.copy-btn,.search-bar button,.tab-btn.active{background:var(--heat);color:#1a0503;text-shadow:none}
+.copy-btn{padding:8px 16px}
+.status-line{display:flex;align-items:center;gap:8px;font-size:.88rem;color:var(--muted)}
+.dot{width:9px;height:9px;transform:rotate(45deg);background:#80625c}
+.dot.online{background:#35e08a;box-shadow:0 0 9px #35e08a}.dot.offline{background:var(--crim)}
+.section-header{margin-bottom:18px}
+.section-title{display:flex;align-items:center;gap:10px;font:700 1.35rem var(--display)}
+.section-title::before{content:"";width:6px;height:1.3em;background:var(--heat);transform:skewX(-18deg)}
+.search-bar{display:flex;gap:8px;flex:1;max-width:460px}
+.search-bar input{flex:1;min-width:0;padding:12px 14px;font:500 1rem 'Barlow',sans-serif;color:var(--text);background:var(--bg);border:1px solid var(--line);border-bottom:2px solid var(--ember);outline:0}
+.search-bar button{padding:0 24px}
+.profile-card{display:grid;grid-template-columns:auto minmax(0,1fr);gap:22px;padding:22px;background:linear-gradient(120deg,#2b0c12,var(--raise) 45%,#1c0d0e);border-top:2px solid var(--ember);clip-path:var(--cut)}
+.profile-avatar{width:104px;height:104px;image-rendering:pixelated;border:3px solid var(--amber);box-shadow:6px 6px 0 var(--crim)}
+.profile-top{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.profile-name{font:700 1.8rem var(--display)}
+.rank-pill{padding:6px 12px;font:600 .82rem var(--display);color:var(--gold);background:#ff990018;border:1px solid #ff990055}
+.profile-stats-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:6px;margin:16px 0}
+.mini-stat{padding:10px 12px;background:var(--bg);border-left:2px solid var(--crim);clip-path:var(--chip)}
+.mini-stat label{display:block;font-size:.8rem;color:var(--muted)}
+.mini-stat span{font:700 1.3rem var(--display)}
+.progress-label{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;font-size:.85rem;color:var(--muted);margin-bottom:7px}
+.progress-bar{height:14px;background:var(--bg);border:1px solid var(--line);transform:skewX(-18deg);overflow:hidden}
+.progress-fill{height:100%;background:repeating-linear-gradient(90deg,transparent 0 18px,#0c050766 18px 20px),var(--heat);transition:width .4s}
+.mode-tiers-row{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px}
+.mode-tier-box{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px 14px;background:var(--bg);border-bottom:2px solid var(--line);clip-path:var(--chip)}
+.m-name{font:600 .95rem var(--display)}.m-kills{font-size:.82rem;color:var(--muted)}
+.badge{display:inline-flex;justify-content:center;min-width:54px;padding:4px 10px;font:700 .8rem var(--display);clip-path:var(--chip);color:#1a0503}
+.badge-HT1{background:linear-gradient(135deg,#fff3a0,#FFD700 45%,#e6a800)}
+.badge-LT1{background:#FFD700}.badge-HT2{background:#ffb700}.badge-LT2{background:#FF9900}
+.badge-HT3{background:#ff7a00}.badge-LT3{background:#FF5500}
+.badge-HT4{background:#e93418;color:#fff}.badge-LT4{background:#DC143C;color:#fff}
+.badge-HT5{background:#9c1230;color:#fff}.badge-LT5{background:#6b1426;color:#fff}
+.badge-Unranked{background:#3a2a2c;color:#c9b4ae}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:22px}
+.tab-btn{padding:11px 16px;background:var(--raise);color:var(--text)}
+.legend-grid{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}
+.legend-item{display:flex;align-items:center;gap:8px;padding:6px 10px;background:var(--bg);font-size:.82rem;color:var(--muted)}
+.footer-bar{margin-top:20px;font-size:.85rem;color:var(--muted)}
+.upload-btn{display:inline-flex;gap:6px;padding:8px 13px;background:var(--raise);color:var(--amber)}
+.toast{position:fixed;bottom:22px;right:22px;z-index:50;padding:12px 18px;font:600 .9rem var(--display);background:var(--heat);color:#1a0503;clip-path:var(--chip);opacity:0;pointer-events:none;transition:opacity .2s}
+.toast.show{opacity:1}
+@media(max-width:780px){.profile-card{grid-template-columns:minmax(0,1fr);text-align:center}.profile-avatar{margin:0 auto}.profile-top{justify-content:center}.mode-tiers-row{grid-template-columns:repeat(2,minmax(0,1fr))}.mode-tier-box{flex-direction:column}.podium{grid-template-columns:1fr}.podium-card{order:0!important}.glass{padding:18px 14px}}
+
+.container{max-width:1080px}
+.top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;padding:14px 20px;margin-bottom:14px}
+.top .brand h1{font-size:clamp(2rem,6vw,3rem)}
+.top .server-box{min-width:0;padding:10px 14px;gap:6px}
+.top .search-bar{flex:1 1 240px;max-width:360px}.top .search-bar button{padding:0 16px}
+.tabs{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:4px;margin-bottom:14px}
+.tab-btn{padding:14px 8px;border-bottom:3px solid var(--line)}
+.tab-btn img{display:block;margin:0 auto 6px!important;width:28px;height:28px}
+.tab-btn.active{border-bottom-color:#fff}
+.board{display:flex;flex-direction:column;gap:8px}
+.row{display:grid;grid-template-columns:96px 64px minmax(160px,1fr) auto;align-items:center;gap:16px;width:100%;min-height:82px;padding:0 16px 0 0;text-align:left;color:var(--text);background:var(--raise);font-family:'Barlow',sans-serif}
+.row:hover{background:#331419}
+.place{align-self:stretch;display:flex;align-items:center;padding-left:14px;font:italic 700 2.1rem var(--display);background:#0c050799;clip-path:polygon(0 0,100% 0,78% 100%,0 100%)}
+.r1 .place{background:linear-gradient(120deg,#FFD700,#FF9900);color:#1a0503}
+.r2 .place{background:linear-gradient(120deg,#FF9900,#FF5500);color:#1a0503}
+.r3 .place{background:linear-gradient(120deg,#FF5500,#DC143C);color:#fff}
+.bust{width:64px;height:72px;object-fit:cover;object-position:top;align-self:end;image-rendering:pixelated}
+.who b{display:block;font:700 1.25rem var(--display)}.who small{color:var(--muted);font-size:.88rem}
+.who em{font-style:normal;color:var(--amber);font-weight:600}
+.icons{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
+.ti{display:flex;flex-direction:column;align-items:center;gap:3px}
+.ti i{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:var(--bg);border:2px solid var(--line);font-style:normal}
+.ti i img{width:22px;height:22px;image-rendering:pixelated}
+.ti .badge{min-width:40px;padding:1px 5px;font-size:.68rem}
+.cols{display:grid;grid-template-columns:repeat(5,minmax(150px,1fr));gap:6px;overflow-x:auto}
+.col{background:var(--bg);align-self:start;min-width:0}
+.col h3{padding:12px;text-align:center;font:700 1.15rem var(--display);color:#1a0503;background:var(--t)}
+.entry{display:flex;align-items:center;gap:8px;width:100%;padding:8px;margin-top:2px;background:var(--raise);color:var(--text);border-left:4px solid var(--t);text-align:left}
+.entry img{width:30px;height:30px;image-rendering:pixelated}.entry span{flex:1;overflow:hidden;text-overflow:ellipsis}.entry small{color:var(--muted)}
+.empty{padding:16px 8px;text-align:center;color:var(--muted);font-size:.85rem}
+dialog{margin:auto;width:min(760px,calc(100% - 24px));max-height:90vh;overflow:auto;border:0;background:transparent;color:var(--text)}
+dialog::backdrop{background:#000c}
+.close{display:block;margin:0 0 6px auto;padding:8px 14px;background:var(--crim);color:#fff}
+@media(max-width:720px){.row{grid-template-columns:66px 48px minmax(0,1fr);gap:10px;padding:0 10px 10px 0}.bust{width:48px}.place{font-size:1.5rem;padding-left:8px}.icons{grid-column:1/-1;justify-content:center;padding-left:10px}}
+#skinStage{display:flex;justify-content:center;margin-bottom:8px;background:radial-gradient(ellipse at 50% 100%,#ff550066,transparent 65%),var(--panel);border-bottom:3px solid var(--amber);clip-path:var(--cut)}
+#skinStage[hidden]{display:none}#skinStage canvas{cursor:grab;touch-action:none}#skinStage img{height:300px;padding:12px}
+  </style>
+</head>
+<body>
+  <div class="bg-glow"></div>
+  <canvas id="snowCanvas"></canvas>
+
+  <div class="container">
+    <header class="glass top">
+      <div class="brand"><h1>OMEGA SMP</h1></div>
+      <form class="search-bar" onsubmit="handleSearch(event)">
+        <input id="playerSearch" type="text" placeholder="Search a player" aria-label="Minecraft username" list="playerSuggestions" />
+        <datalist id="playerSuggestions"></datalist>
+        <button type="submit">Search</button>
+      </form>
+      <div class="server-box">
+        <div class="server-ip-row"><span class="ip-text">omegassmp.playwithbao.com</span><button class="copy-btn" onclick="copyIP()">Copy IP</button></div>
+        <div class="status-line"><span id="statusDot" class="dot"></span><span id="statusText">Checking server status...</span></div>
+      </div>
+    </header>
+
+    <div class="tabs" id="modeTabs">
+        <button class="tab-btn active" data-mode="overall">🔥 Entire Ranking</button>
+        <button class="tab-btn" data-mode="spear">🔱 Spear Mace</button>
+        <button class="tab-btn" data-mode="sword">⚔️ Sword</button>
+        <button class="tab-btn" data-mode="crystal">💎 Crystal</button>
+        <button class="tab-btn" data-mode="mace">🔨 Mace</button>
+        <button class="tab-btn" data-mode="cart">🧨 Cart PvP</button>
+        <button class="tab-btn" data-mode="diasmp">💠 Diamond SMP</button>
+        <button class="tab-btn" data-mode="uhc">🍎 UHC</button>
+      </div>
+
+    <section class="glass">
+      <div class="section-header">
+        <h2 class="section-title" id="boardTitle">Overall rankings</h2>
+        <div class="server-ip-row"><div id="dataSourceBadge" class="rank-pill">Loading...</div><button class="upload-btn" onclick="loadServerData(false)">Refresh</button></div>
+      </div>
+      <div id="board"></div>
+    </section>
+
+    <section class="glass legend">
+      <div class="section-title" style="font-size: 1rem;">Overall &amp; Mode Tier Thresholds</div>
+      <div class="legend-grid" id="tierLegend"></div>
+      <div class="footer-bar">
+        <span>Server IP: <strong>omegassmp.playwithbao.com</strong> • Auto-checks live tiers every 2m</span>
+      </div>
+    </section>
+  </div>
+
+  <dialog id="profileDialog" aria-label="Player profile">
+    <button class="close" onclick="this.parentElement.close()">Close</button>
+    <div id="skinStage"></div>
+    <div id="profileContainer"></div>
+  </dialog>
+
+  <div id="toast" class="toast">Copied!</div>
+
+  <script src="https://cdn.jsdelivr.net/npm/skinview3d@3.4.1/bundles/skinview3d.bundle.js"></script>
+  <script>
+    const SERVER_IP = "omegassmp.playwithbao.com";
+    const REFRESH_INTERVAL_MS = 120000; // 2 minutes
+    const GIST_ID = "2af65aee06978b66d3a1f6d6876c3bf8";
+
+    const MODES = [
+      { key: "spear", label: "Spear Mace", short: "Spear" },
+      { key: "sword", label: "Sword", short: "Sword" },
+      { key: "crystal", label: "Crystal", short: "Crystal" },
+      { key: "mace", label: "Mace", short: "Mace" },
+      { key: "cart", label: "Cart PvP", short: "Cart" },
+      { key: "diasmp", label: "Diamond SMP", short: "DiaSMP" },
+      { key: "uhc", label: "UHC", short: "UHC" }
+    ];
+
+    // Must match Overall thresholds in Skript
+    const TIERS = [
+      { name: "HT1", min: 300 },
+      { name: "LT1", min: 225 },
+      { name: "HT2", min: 150 },
+      { name: "LT2", min: 100 },
+      { name: "HT3", min: 75 },
+      { name: "LT3", min: 50 },
+      { name: "HT4", min: 35 },
+      { name: "LT4", min: 20 },
+      { name: "HT5", min: 10 },
+      { name: "LT5", min: 5 },
+      { name: "Unranked", min: 0 }
+    ];
+
+    // Must match Mode thresholds in Skript
+    const MODE_TIERS = [
+      { name: "HT1", min: 200 },
+      { name: "LT1", min: 150 },
+      { name: "HT2", min: 115 },
+      { name: "LT2", min: 85 },
+      { name: "HT3", min: 60 },
+      { name: "LT3", min: 40 },
+      { name: "HT4", min: 25 },
+      { name: "LT4", min: 15 },
+      { name: "HT5", min: 7 },
+      { name: "LT5", min: 3 },
+      { name: "Unranked", min: 0 }
+    ];
+
+    const TIER_POINTS = {
+      HT1: 60, LT1: 45, HT2: 30, LT2: 20, HT3: 10,
+      LT3: 6, HT4: 4, LT4: 3, HT5: 2, LT5: 1, Unranked: 0
+    };
+
+    const SAMPLE_PLAYERS = [
+      { name: "FrostBlade", kills: 365, deaths: 42, winstreak: 14, bestWinstreak: 29, modes: { spear: 70, sword: 112, crystal: 84, mace: 52, cart: 21, diasmp: 16, uhc: 10 } },
+      { name: "BaoPvP", kills: 295, deaths: 51, winstreak: 9, bestWinstreak: 21, modes: { spear: 48, sword: 65, crystal: 92, mace: 40, cart: 18, diasmp: 22, uhc: 10 } },
+      { name: "GlacierKing", kills: 210, deaths: 39, winstreak: 6, bestWinstreak: 17, modes: { spear: 82, sword: 30, crystal: 25, mace: 35, cart: 15, diasmp: 14, uhc: 9 } },
+      { name: "CryoMace", kills: 158, deaths: 44, winstreak: 3, bestWinstreak: 12, modes: { spear: 15, sword: 22, crystal: 19, mace: 68, cart: 19, diasmp: 8, uhc: 7 } },
+      { name: "ArcticCrystal", kills: 114, deaths: 31, winstreak: 4, bestWinstreak: 11, modes: { spear: 10, sword: 14, crystal: 58, mace: 7, cart: 12, diasmp: 9, uhc: 4 } },
+      { name: "SnowLunge", kills: 76, deaths: 28, winstreak: 2, bestWinstreak: 8, modes: { spear: 38, sword: 11, crystal: 4, mace: 3, cart: 8, diasmp: 7, uhc: 5 } },
+      { name: "IceShard", kills: 42, deaths: 19, winstreak: 1, bestWinstreak: 5, modes: { spear: 6, sword: 15, crystal: 5, mace: 2, cart: 4, diasmp: 6, uhc: 4 } },
+      { name: "Permafrost", kills: 18, deaths: 12, winstreak: 0, bestWinstreak: 3, modes: { spear: 2, sword: 5, crystal: 1, mace: 3, cart: 3, diasmp: 2, uhc: 2 } }
+    ];
+
+    let players = [...SAMPLE_PLAYERS];
+    let activeMode = "overall";
+    let selectedPlayerName = "";
+    let manualFileLoaded = false;
+
+    // Rebuilds the mode list and tabs from the "modes" the plugin uploads.
+    const MODE_ICONS = { spear: "🔱", sword: "⚔️", crystal: "💎", mace: "🔨", cart: "🧨", diasmp: "💠", uhc: "🍎" };
+
+    // Real game item textures. To change a mode's picture, change the item ID here.
+    const ITEM_ICONS = { spear: "netherite_spear", sword: "diamond_sword", crystal: "end_crystal", mace: "mace",
+      cart: "tnt_minecart", diasmp: "diamond_chestplate", uhc: "golden_apple" };
+    const TEXTURES = "https://raw.githubusercontent.com/InventivetalentDev/minecraft-assets/1.21.11/assets/minecraft/textures/";
+
+    // Puts the item picture on a tab. The old emoji stays if the picture cannot load.
+    function decorateTab(b, item) {
+      const key = b.dataset.mode;
+      const id = String(ITEM_ICONS[key] || item || "").toLowerCase().replace(/[^a-z0-9_]/g, "");
+      if (key === "overall" || !id) return;
+      const img = new Image(20, 20);
+      img.alt = "";
+      img.style.cssText = "image-rendering:pixelated;vertical-align:middle;margin-right:6px";
+      img.onload = () => {
+        const text = b.textContent.trim();
+        b.replaceChildren(img, text.slice(text.indexOf(" ") + 1));
+      };
+      img.onerror = () => {
+        if (img.src.includes("/item/")) img.src = TEXTURES + "block/" + id + ".png";
+      };
+      img.src = TEXTURES + "item/" + id + ".png";
+    }
+
+    function applyModes(list) {
+      if (!Array.isArray(list) || !list.length) return;
+      const clean = v => String(v ?? "").replace(/[§&][0-9a-fk-orx]/gi, "").replace(/[<>&"'`]/g, "").trim();
+      const known = Object.fromEntries(MODES.map(m => [m.key, m]));
+      MODES.splice(0, MODES.length, ...list.map(m => {
+        const key = String(m.key).replace(/[^a-z0-9_-]/gi, "");
+        const label = clean(m.name) || key;
+        return { key, label, icon: m.icon, short: known[key]?.label === label ? known[key].short : label };
+      }));
+      if (!MODES.some(m => m.key === activeMode)) activeMode = "overall";
+
+      const tabs = [{ key: "overall", text: "🔥 Entire Ranking" },
+        ...MODES.map(m => ({ key: m.key, text: `${MODE_ICONS[m.key] || "🎮"} ${m.label}` }))];
+      document.getElementById("modeTabs").replaceChildren(...tabs.map(t => {
+        const b = document.createElement("button");
+        b.className = "tab-btn" + (t.key === activeMode ? " active" : "");
+        b.dataset.mode = t.key;
+        b.textContent = t.text;
+        decorateTab(b, MODES.find(m => m.key === t.key)?.icon);
+        return b;
+      }));
+    }
+
+    function getModeMeta(key) {
+      return MODES.find(m => m.key === key) || { key, label: key.toUpperCase(), short: key };
+    }
+
+    function getTierFromKills(kills, list = TIERS) {
+      for (const t of list) {
+        if (kills >= t.min) return t.name;
+      }
+      return "Unranked";
+    }
+
+    function getOverallTier(p) {
+      return p.overallTier || getTierFromKills(p.kills || 0, TIERS);
+    }
+
+    function getModeTier(p, mode) {
+      if (p.modeTiers && p.modeTiers[mode]) return p.modeTiers[mode];
+      return getTierFromKills(p.modes?.[mode] || 0, MODE_TIERS);
+    }
+
+    function getPoints(p) {
+      if (typeof p.points === "number") return p.points;
+      return MODES.reduce((sum, m) => sum + (TIER_POINTS[getModeTier(p, m.key)] || 0), 0);
+    }
+
+    function getNextTierInfo(kills) {
+      const asc = [...TIERS].reverse();
+      for (let i = 0; i < asc.length; i++) {
+        if (kills < asc[i].min) {
+          const prevMin = i > 0 ? asc[i - 1].min : 0;
+          const span = asc[i].min - prevMin;
+          const pct = Math.min(100, Math.max(0, Math.round(((kills - prevMin) / span) * 100)));
+          return { next: asc[i].name, needed: asc[i].min - kills, target: asc[i].min, pct };
+        }
+      }
+      return { next: "MAX (HT1)", needed: 0, target: 300, pct: 100 };
+    }
+
+    function badgeHTML(tier) {
+      return `<span class="badge badge-${tier}">${tier}</span>`;
+    }
+
+    function avatarURL(name) {
+      return `https://mc-heads.net/avatar/${encodeURIComponent(name)}/96`;
+    }
+
+    function kdRatio(k, d) {
+      if (!d) return (k || 0).toFixed(2);
+      return (k / d).toFixed(2);
+    }
+
+    function getSortedPlayers(mode) {
+      return [...players].sort((a, b) => {
+        if (mode === "overall") {
+          const ap = getPoints(a), bp = getPoints(b);
+          if (bp !== ap) return bp - ap;
+          if ((b.kills || 0) !== (a.kills || 0)) return (b.kills || 0) - (a.kills || 0);
+          return parseFloat(kdRatio(b.kills, b.deaths)) - parseFloat(kdRatio(a.kills, a.deaths));
+        }
+        const atp = TIER_POINTS[getModeTier(a, mode)] || 0;
+        const btp = TIER_POINTS[getModeTier(b, mode)] || 0;
+        if (btp !== atp) return btp - atp;
+        const ak = a.modes?.[mode] || 0;
+        const bk = b.modes?.[mode] || 0;
+        if (bk !== ak) return bk - ak;
+        return (b.kills || 0) - (a.kills || 0);
+      });
+    }
+
+    function renderProfile(name) {
+      const container = document.getElementById("profileContainer");
+      const query = (name || "").trim().toLowerCase();
+      const overallList = getSortedPlayers("overall");
+      const idx = overallList.findIndex(p => p.name.toLowerCase() === query);
+
+      if (idx === -1) {
+        container.innerHTML = `
+          <div class="profile-card" style="grid-template-columns:1fr;text-align:center;">
+            <div>
+              <strong>No player found matching "${escapeHTML(name)}".</strong>
+              <p style="color:var(--text-muted);margin-top:6px;font-size:0.9rem;">
+                Players appear here once they join or complete a duel on <strong>${SERVER_IP}</strong>.
+              </p>
+            </div>
+          </div>`;
+        return;
+      }
+
+      const p = overallList[idx];
+      const tier = getOverallTier(p);
+      const pts = getPoints(p);
+      const prog = getNextTierInfo(p.kills || 0);
+
+      container.innerHTML = `
+        <div class="profile-card">
+          <img class="profile-avatar" src="${avatarURL(p.name)}" alt="${escapeHTML(p.name)}" onerror="this.src='https://mc-heads.net/avatar/Steve/96'" />
+          <div>
+            <div class="profile-top">
+              <span class="profile-name">${escapeHTML(p.name)}</span>
+              ${badgeHTML(tier)}
+              <span class="rank-pill">Overall Rank #${idx + 1} • ${pts} pts</span>
+            </div>
+
+            <div class="profile-stats-grid">
+              <div class="mini-stat"><label>Total Kills</label><span>${p.kills}</span></div>
+              <div class="mini-stat"><label>Deaths</label><span>${p.deaths}</span></div>
+              <div class="mini-stat"><label>K/D Ratio</label><span>${kdRatio(p.kills, p.deaths)}</span></div>
+              <div class="mini-stat"><label>Winstreak</label><span>${p.winstreak}</span></div>
+              <div class="mini-stat"><label>Best Streak</label><span>${p.bestWinstreak ?? p.winstreak}</span></div>
+            </div>
+
+            <div class="progress-wrap">
+              <div class="progress-label">
+                <span>Overall Kill Progress: ${tier} → ${prog.next}</span>
+                <span>${prog.needed > 0 ? `${prog.needed} kills to ${prog.next}` : "Highest Overall Tier Reached!"}</span>
+              </div>
+              <div class="progress-bar">
+                <div class="progress-fill" style="width:${prog.pct}%"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="mode-tiers-row">
+            ${MODES.map(m => {
+              const mk = p.modes?.[m.key] || 0;
+              const mt = getModeTier(p, m.key);
+              return `
+                <div class="mode-tier-box">
+                  <div>
+                    <div class="m-name">${m.label}</div>
+                    <div class="m-kills">${mk} kills</div>
+                  </div>
+                  ${badgeHTML(mt)}
+                </div>`;
+            }).join("")}
+          </div>
+        </div>
+      `;
+    }
+
+    const TITLES = [[250, "Omega Grandmaster"], [150, "Omega Master"], [80, "Inferno Ace"], [40, "Ember Specialist"], [15, "Flame Cadet"], [1, "Spark Novice"], [0, "Rookie"]];
+    const getTitle = pts => TITLES.find(t => pts >= t[0])?.[1] || "Rookie";
+
+    function modeIcon(m, tier) {
+      const id = String(ITEM_ICONS[m.key] || m.icon || "").toLowerCase().replace(/[^a-z0-9_]/g, "");
+      const img = id ? `<img src="${TEXTURES}item/${id}.png" alt="${escapeHTML(m.label)}" onerror="if(this.src.includes('/item/'))this.src=this.src.replace('/item/','/block/');else this.replaceWith('${MODE_ICONS[m.key] || "🎮"}')">` : "🎮";
+      return `<span class="ti" title="${escapeHTML(m.label)}: ${tier}"><i>${img}</i>${badgeHTML(tier)}</span>`;
+    }
+
+    const head = name => `<img src="${avatarURL(name)}" alt="" onerror="this.src='https://mc-heads.net/avatar/Steve/64'">`;
+
+    function renderRankings() {
+      const board = document.getElementById("board");
+      const sorted = getSortedPlayers(activeMode);
+      const meta = getModeMeta(activeMode);
+      document.getElementById("boardTitle").textContent = activeMode === "overall" ? "Overall rankings" : `${meta.label} tiers`;
+
+      if (activeMode === "overall") {
+        board.className = "board";
+        board.innerHTML = sorted.map((p, i) => {
+          const pts = getPoints(p);
+          return `<button class="row r${i + 1}" data-name="${escapeHTML(p.name)}">
+            <span class="place">${i + 1}.</span>
+            <img class="bust" src="https://mc-heads.net/body/${encodeURIComponent(p.name)}/100" alt="" onerror="this.style.visibility='hidden'">
+            <span class="who"><b>${escapeHTML(p.name)}</b><small><em>${getTitle(pts)}</em>, ${pts} points, ${p.kills || 0} kills</small></span>
+            <span class="icons">${MODES.map(m => modeIcon(m, getModeTier(p, m.key))).join("")}</span>
+          </button>`;
+        }).join("");
+        return;
+      }
+
+      const colors = ["#FFD700", "#FF9900", "#FF5500", "#DC143C", "#a8233f"];
+      board.className = "cols";
+      board.innerHTML = colors.map((c, n) => {
+        const list = [`HT${n + 1}`, `LT${n + 1}`].flatMap(t => sorted.filter(p => getModeTier(p, activeMode) === t).map(p =>
+          `<button class="entry" data-name="${escapeHTML(p.name)}">${head(p.name)}<span>${escapeHTML(p.name)}</span><small>${t.slice(0, 2)}</small></button>`));
+        return `<div class="col" style="--t:${c}"><h3>Tier ${n + 1}</h3>${list.join("") || '<p class="empty">No players yet</p>'}</div>`;
+      }).join("");
+    }
+
+    let skinViewer = null;
+    function clearSkin() {
+      skinViewer?.dispose();
+      skinViewer = null;
+      document.getElementById("skinStage").replaceChildren();
+    }
+
+    async function showSkin(name) {
+      clearSkin();
+      const stage = document.getElementById("skinStage");
+      const found = players.find(p => p.name.toLowerCase() === name.toLowerCase());
+      stage.hidden = !found;
+      if (!found) return;
+      const id = encodeURIComponent(found.name);
+      const canvas = document.createElement("canvas");
+      stage.append(canvas);
+      let viewer;
+      try {
+        viewer = skinViewer = new skinview3d.SkinViewer({ canvas, width: 280, height: 320 });
+        viewer.zoom = 0.85;
+        viewer.autoRotate = true;
+        viewer.autoRotateSpeed = 0.8;
+        viewer.controls.enableZoom = false;
+        if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) viewer.animation = new skinview3d.WalkingAnimation();
+        else viewer.autoRotate = false;
+        await viewer.loadSkin(`https://mc-heads.net/skin/${id}`).catch(() => viewer.loadSkin(`https://minotar.net/skin/${id}`));
+      } catch {
+        if (viewer !== skinViewer) return; // another player was opened meanwhile
+        clearSkin();
+        const img = new Image();
+        img.src = `https://mc-heads.net/body/${id}/300`;
+        img.alt = found.name;
+        stage.append(img);
+      }
+    }
+
+    document.getElementById("profileDialog").addEventListener("close", clearSkin);
+
+    function openProfile(name) {
+      selectedPlayerName = name;
+      renderProfile(name);
+      const d = document.getElementById("profileDialog");
+      if (!d.open) d.showModal();
+      showSkin(name);
+    }
+
+    document.getElementById("board").addEventListener("click", e => {
+      const el = e.target.closest("[data-name]");
+      if (el) selectPlayer(el.dataset.name);
+    });
+
+    function updateSuggestions() {
+      const dl = document.getElementById("playerSuggestions");
+      dl.innerHTML = players.map(p => `<option value="${escapeAttr(p.name)}"></option>`).join("");
+    }
+
+    function renderLegend() {
+      const el = document.getElementById("tierLegend");
+      const modeMap = Object.fromEntries(MODE_TIERS.map(t => [t.name, t.min]));
+      el.innerHTML = [...TIERS].reverse().map(t => `
+        <div class="legend-item">
+          ${badgeHTML(t.name)}
+          <span>${t.min}+ overall / ${modeMap[t.name]}+ mode</span>
+        </div>`).join("");
+    }
+
+    function selectPlayer(name) {
+      document.getElementById("playerSearch").value = name;
+      openProfile(name);
+    }
+
+    function handleSearch(e) {
+      e.preventDefault();
+      const val = document.getElementById("playerSearch").value.trim();
+      if (val) openProfile(val);
+    }
+
+    document.querySelectorAll("#modeTabs .tab-btn").forEach(b => decorateTab(b));
+
+    document.getElementById("modeTabs").addEventListener("click", (e) => {
+      const btn = e.target.closest(".tab-btn");
+      if (!btn) return;
+      document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      activeMode = btn.dataset.mode;
+      renderRankings();
+    });
+
+    function copyIP() {
+      navigator.clipboard?.writeText(SERVER_IP);
+      showToast(`Copied ${SERVER_IP}!`);
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById("toast");
+      t.textContent = msg;
+      t.classList.add("show");
+      setTimeout(() => t.classList.remove("show"), 2200);
+    }
+
+    function parseSyncLog(text) {
+      const map = new Map();
+      for (const line of text.split(/\r?\n/)) {
+        const idx = line.indexOf("TIER_SYNC|");
+        if (idx === -1) continue;
+        const parts = line.slice(idx).trim().split("|");
+        if (parts.length < 11) continue;
+        const [
+          , uuid, name, k, d, ws, bws,
+          ks, ksw, kc, km,
+          overall, pts,
+          tSpear, tSword, tCrystal, tMace,
+          kca, kds, kuh, tCart, tDiaSmp, tUhc
+        ] = parts;
+
+        const player = {
+          uuid,
+          name,
+          kills: Number(k) || 0,
+          deaths: Number(d) || 0,
+          winstreak: Number(ws) || 0,
+          bestWinstreak: Number(bws) || 0,
+          modes: {
+            spear: Number(ks) || 0,
+            sword: Number(ksw) || 0,
+            crystal: Number(kc) || 0,
+            mace: Number(km) || 0,
+            cart: Number(kca) || 0,
+            diasmp: Number(kds) || 0,
+            uhc: Number(kuh) || 0
+          }
+        };
+        if (parts.length >= 23) {
+          player.overallTier = overall;
+          player.points = Number(pts) || 0;
+          player.modeTiers = {
+            spear: tSpear,
+            sword: tSword,
+            crystal: tCrystal,
+            mace: tMace,
+            cart: tCart,
+            diasmp: tDiaSmp,
+            uhc: tUhc
+          };
+        } else if (parts.length >= 17) {
+          player.overallTier = overall;
+          player.modeTiers = {
+            spear: tSpear,
+            sword: tSword,
+            crystal: tCrystal,
+            mace: tMace,
+            cart: "Unranked",
+            diasmp: "Unranked",
+            uhc: "Unranked"
+          };
+        }
+        map.set(uuid, player);
+      }
+      return Array.from(map.values());
+    }
+
+    function formatUpdatedTime(unixSec) {
+      if (!unixSec) return "Just now";
+      const diff = Math.max(0, Math.floor(Date.now() / 1000) - unixSec);
+      if (diff < 60) return `${diff}s ago`;
+      if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
+      return `${Math.floor(diff / 3600)}h ago`;
+    }
+
+    async function loadServerData(isInitial = true) {
+      if (manualFileLoaded) return;
+
+      let loaded = false;
+
+      // 1. Live GitHub Gist (synced every 2 minutes by Skript)
+      if (GIST_ID && GIST_ID !== "YOUR_GIST_ID_HERE") {
+        try {
+          const gistRes = await fetch(`https://api.github.com/gists/${GIST_ID}?t=${Date.now()}`, { cache: "no-store" });
+          if (gistRes.ok) {
+            const gist = await gistRes.json();
+            const content = gist.files?.["tiers-data.json"]?.content;
+            if (content) {
+              const json = JSON.parse(content);
+              applyModes(json.modes);
+              const list = Array.isArray(json) ? json : (json.players || []);
+              if (list.length > 0) {
+                players = list;
+                loaded = true;
+                const ago = json.updatedAt ? ` • Updated ${formatUpdatedTime(json.updatedAt)}` : "";
+                document.getElementById("dataSourceBadge").textContent = `🟢 Live • ${players.length} Players${ago}`;
+              }
+            }
+          }
+        } catch {}
+      }
+
+      // 2. Fallback to local tiers-data.json
+      if (!loaded) {
+        try {
+          const res = await fetch("./tiers-data.json?t=" + Date.now(), { cache: "no-store" });
+          if (res.ok) {
+            const json = await res.json();
+            applyModes(json.modes);
+              const list = Array.isArray(json) ? json : (json.players || []);
+            if (list.length > 0) {
+              players = list;
+              loaded = true;
+              const ago = json.updatedAt ? ` • Updated ${formatUpdatedTime(json.updatedAt)}` : "";
+              document.getElementById("dataSourceBadge").textContent = `🟢 Live • ${players.length} Players${ago}`;
+            }
+          }
+        } catch {}
+      }
+
+      // 3. Fallback to local tiers-sync.log
+      if (!loaded) {
+        try {
+          const logRes = await fetch("./tiers-sync.log?t=" + Date.now(), { cache: "no-store" });
+          if (logRes.ok) {
+            const parsed = parseSyncLog(await logRes.text());
+            if (parsed.length > 0) {
+              players = parsed;
+              loaded = true;
+              document.getElementById("dataSourceBadge").textContent = `🟢 Live Log • ${players.length} Players`;
+            }
+          }
+        } catch {}
+      }
+
+      if (!loaded && isInitial) {
+        document.getElementById("dataSourceBadge").textContent = "Demo Data (Waiting for sync)";
+      }
+
+      if (isInitial) {
+        const params = new URLSearchParams(window.location.search);
+        const urlPlayer = params.get("player");
+        selectedPlayerName = urlPlayer || getSortedPlayers("overall")[0]?.name || "";
+        if (urlPlayer) selectPlayer(urlPlayer);
+      } else if (!selectedPlayerName) {
+        selectedPlayerName = getSortedPlayers("overall")[0]?.name || "";
+      }
+
+      updateSuggestions();
+      renderProfile(selectedPlayerName);
+      renderRankings();
+    }
+
+    async function checkServerStatus() {
+      const dot = document.getElementById("statusDot");
+      const text = document.getElementById("statusText");
+      try {
+        const res = await fetch(`https://api.mcsrvstat.us/3/${SERVER_IP}`);
+        const data = await res.json();
+        dot.classList.remove("online", "offline");
+        if (data.online) {
+          dot.classList.add("online");
+          text.textContent = `Online • ${data.players?.online ?? 0}/${data.players?.max ?? "?"} Players`;
+        } else {
+          dot.classList.add("offline");
+          text.textContent = "Server Offline";
+        }
+      } catch {
+        text.textContent = "Join on Minecraft 1.21+";
+      }
+    }
+
+    function escapeHTML(str) {
+      return String(str).replace(/[&<>"']/g, s => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[s]));
+    }
+    function escapeAttr(str) {
+      return String(str).replace(/'/g, "\\'");
+    }
+
+    (function initSnow() {
+      const canvas = document.getElementById("snowCanvas");
+      const ctx = canvas.getContext("2d");
+      let w, h, flakes;
+      function resize() { w = canvas.width = window.innerWidth; h = canvas.height = window.innerHeight; }
+      const COLORS = ["#DC143C", "#FF5500", "#FF9900", "#FFD700"];
+      const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      function create() {
+        flakes = Array.from({ length: 55 }, () => ({
+          x: Math.random() * w, y: Math.random() * h, r: Math.random() * 3 + 1,
+          vy: Math.random() * 0.8 + 0.25, vx: Math.random() * 0.4 - 0.2,
+          c: COLORS[Math.floor(Math.random() * COLORS.length)]
+        }));
+      }
+      function loop() {
+        ctx.clearRect(0, 0, w, h);
+        for (const f of flakes) {
+          f.y -= f.vy; f.x += f.vx;
+          if (f.y < -5) { f.y = h + 5; f.x = Math.random() * w; }
+          ctx.globalAlpha = 0.15 + 0.7 * Math.max(0, f.y / h);
+          ctx.fillStyle = f.c;
+          ctx.fillRect(f.x, f.y, f.r, f.r * 1.8);
+        }
+        if (!still) requestAnimationFrame(loop);
+      }
+      window.addEventListener("resize", resize);
+      resize(); create(); loop();
+    })();
+
+    renderLegend();
+    loadServerData(true);
+    checkServerStatus();
+
+    // Real-time auto-check every 2 minutes
+    setInterval(() => loadServerData(false), REFRESH_INTERVAL_MS);
+    setInterval(checkServerStatus, 120000);
+  </script>
+</body>
+</html>
